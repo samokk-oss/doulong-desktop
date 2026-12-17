@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+  </PropertyGroup>
+  <ItemGroup><Compile Include="..\src\RoamGeometry.cs" Link="RoamGeometry.cs" /><Compile Include="..\src\InterestPlanner.cs" Link="InterestPlanner.cs" /><Compile Include="..\src\PetSize.cs" Link="PetSize.cs" /><Compile Include="..\src\CursorGaze.cs" Link="CursorGaze.cs" /><Compile Include="..\src\TaskbarLane.cs" Link="TaskbarLane.cs" /><Compile Include="..\src\MouseShake.cs" Link="MouseShake.cs" /><Compile Include="..\src\YarnMotion.cs" Link="YarnMotion.cs" /><Compile Include="..\src\YarnFlight.cs" Link="YarnFlight.cs" /><Compile Include="..\src\YarnLaneCrossing.cs" Link="YarnLaneCrossing.cs" /><Compile Include="..\src\DizzyPlayback.cs" Link="DizzyPlayback.cs" /><Compile Include="..\src\PetClickGate.cs" Link="PetClickGate.cs" /><Compile Include="..\src\CarryPlayback.cs" Link="CarryPlayback.cs" /><Compile Include="..\src\ReplyTiming.cs" Link="ReplyTiming.cs" /><Compile Include="..\src\ThinkingPlayback.cs" Link="ThinkingPlayback.cs" /><Compile Include="..\src\ChatSubmitGate.cs" Link="ChatSubmitGate.cs" /><Compile Include="..\src\ReplyImageEnvelope.cs" Link="ReplyImageEnvelope.cs" /><Compile Include="..\src\ChatterPolicy.cs" Link="ChatterPolicy.cs" /><Compile Include="..\src\LensGeometry.cs" Link="LensGeometry.cs" /></ItemGroup>
+</Project>

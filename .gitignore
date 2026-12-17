@@ -1,0 +1,13 @@
+**/bin/
+**/obj/
+.vs/
+*.user
+.env
+**/ChatPair/
+**/DoulongDotManual/
+site.dpapi
+site.endpoint
+*.pfx
+*.p12
+*.pem
+*.key
