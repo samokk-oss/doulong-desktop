@@ -1,0 +1,1 @@
+namespace Doulong.WizardV3; internal static class ReleasePin { internal const string MarkerDigest = "C74A6D13B1EC7EC5AE903807A44CCBE1FAAC21661E0E5683B5B0FE91AC0828E2"; }

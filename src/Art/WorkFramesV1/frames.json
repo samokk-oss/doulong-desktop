@@ -1,0 +1,268 @@
+{
+  "version": 1,
+  "name": "Doulong Work Animation",
+  "coordinateSystem": "top-left, viewer left/right, px",
+  "canvas": {
+    "width": 724,
+    "height": 724,
+    "format": "RGBA8888",
+    "origin": [
+      362,
+      704
+    ]
+  },
+  "render": {
+    "wholeSpritePerFrame": true,
+    "neverMirror": true,
+    "doNotTrimIndividualFrames": true,
+    "transparentBackground": true,
+    "propsAreSeparate": true
+  },
+  "frames": {
+    "A00": {
+      "file": "frames/A00.png",
+      "sha256": "53f2f06b9c1396a75986ecc08d1e6ba895d5036197de76a713818f4163a1c2ed"
+    },
+    "A01": {
+      "file": "frames/A01.png",
+      "sha256": "8b09ecef09cc25714d678902835b07ae66ff44062d43765993b2d4fb7631efc2"
+    },
+    "A02": {
+      "file": "frames/A02.png",
+      "sha256": "e2e9be225fb14c9d0a2ca113e8f237642c7e1f8fbf61abaf937fbe012286e7de"
+    },
+    "A03": {
+      "file": "frames/A03.png",
+      "sha256": "8d25b1a22fb26deeb352623e501714f094b6562caa352920acbc6ca327f25971"
+    },
+    "L01": {
+      "file": "frames/L01.png",
+      "sha256": "fdccc66b4193a95d1745af5ca651aef5b07764d85dd579ef6d5e6f87b2329a06"
+    },
+    "L02": {
+      "file": "frames/L02.png",
+      "sha256": "45442ed09a2367ca52b92e545795ffe36e1a3533f087bca96eed3963c7ff8c6f"
+    },
+    "L03": {
+      "file": "frames/L03.png",
+      "sha256": "0638dedad56cb100b989884c0356d72561d1a49f16e1140812e11157a29d6d39"
+    },
+    "M01": {
+      "file": "frames/M01.png",
+      "sha256": "b18c30294a8508e658ba7178926e7f769d4ceaae9c2ae4f16c3ff2af811676a1"
+    },
+    "M02": {
+      "file": "frames/M02.png",
+      "sha256": "1eb4d54fb86b07c997dcd32b1c5816e039f75152f440b9df0dddc1dac930bb45"
+    },
+    "M03": {
+      "file": "frames/M03.png",
+      "sha256": "26a45f918847067e46e480e8f6af7d416f3d21c55a04aa0a5fddb7d6dbd70253"
+    },
+    "M04": {
+      "file": "frames/M04.png",
+      "sha256": "66a3cf36bfb6b8389d17fa6675da108ea340ec3371c3175643fe4bb376d95ea4"
+    },
+    "M05": {
+      "file": "frames/M05.png",
+      "sha256": "64812b99eda287ce9fa52865fb17357d7c4651fc67db0e1cc0bebc23942e91bd"
+    },
+    "M06": {
+      "file": "frames/M06.png",
+      "sha256": "592b5e77209b1449dff45b3ef6532be5364a22e675a2988214268fc03a7134ec"
+    },
+    "R01": {
+      "file": "frames/R01.png",
+      "sha256": "1ec0e0dd06bf3260410af38a026b126ace67eb4f5119933e96231de7b2b6a137"
+    },
+    "R02": {
+      "file": "frames/R02.png",
+      "sha256": "a912970e96cae8260b035451b0b317c71ba1b179a69b86e69046cfcc7d86cbaa"
+    },
+    "R03": {
+      "file": "frames/R03.png",
+      "sha256": "fe4288d5f6844c480daafc037c702254f6eaa4fc2c073e0bad9dce25201262bf"
+    }
+  },
+  "cueFrames": {
+    "L03": "key_down_viewer_left",
+    "R03": "key_down_viewer_right",
+    "M02": "mouse_rest_contact",
+    "M03": "mouse_far_contact",
+    "M04": "mouse_button_down",
+    "M05": "mouse_button_up"
+  },
+  "clips": {
+    "idle": {
+      "loop": true,
+      "sequence": [
+        {
+          "frame": "A00",
+          "ms": 960
+        },
+        {
+          "frame": "A01",
+          "ms": 340
+        },
+        {
+          "frame": "A02",
+          "ms": 60
+        },
+        {
+          "frame": "A03",
+          "ms": 100
+        },
+        {
+          "frame": "A02",
+          "ms": 60
+        },
+        {
+          "frame": "A01",
+          "ms": 320
+        },
+        {
+          "frame": "A00",
+          "ms": 820
+        }
+      ]
+    },
+    "key_left": {
+      "loop": false,
+      "sequence": [
+        {
+          "frame": "A00",
+          "ms": 40
+        },
+        {
+          "frame": "L01",
+          "ms": 60
+        },
+        {
+          "frame": "L02",
+          "ms": 60
+        },
+        {
+          "frame": "L03",
+          "ms": 100
+        },
+        {
+          "frame": "L02",
+          "ms": 60
+        },
+        {
+          "frame": "L01",
+          "ms": 60
+        },
+        {
+          "frame": "A00",
+          "ms": 120
+        }
+      ]
+    },
+    "key_right": {
+      "loop": false,
+      "sequence": [
+        {
+          "frame": "A00",
+          "ms": 40
+        },
+        {
+          "frame": "R01",
+          "ms": 60
+        },
+        {
+          "frame": "R02",
+          "ms": 60
+        },
+        {
+          "frame": "R03",
+          "ms": 100
+        },
+        {
+          "frame": "R02",
+          "ms": 60
+        },
+        {
+          "frame": "R01",
+          "ms": 60
+        },
+        {
+          "frame": "A00",
+          "ms": 120
+        }
+      ]
+    },
+    "mouse_reach": {
+      "loop": false,
+      "sequence": [
+        {
+          "frame": "A00",
+          "ms": 70
+        },
+        {
+          "frame": "M01",
+          "ms": 90
+        },
+        {
+          "frame": "M02",
+          "ms": 140
+        }
+      ]
+    },
+    "mouse_move": {
+      "loop": false,
+      "sequence": [
+        {
+          "frame": "M02",
+          "ms": 140
+        },
+        {
+          "frame": "M03",
+          "ms": 190
+        },
+        {
+          "frame": "M02",
+          "ms": 140
+        }
+      ]
+    },
+    "mouse_click": {
+      "loop": false,
+      "sequence": [
+        {
+          "frame": "M02",
+          "ms": 70
+        },
+        {
+          "frame": "M04",
+          "ms": 110
+        },
+        {
+          "frame": "M05",
+          "ms": 90
+        },
+        {
+          "frame": "M02",
+          "ms": 80
+        }
+      ]
+    },
+    "mouse_stow": {
+      "loop": false,
+      "sequence": [
+        {
+          "frame": "M02",
+          "ms": 70
+        },
+        {
+          "frame": "M06",
+          "ms": 100
+        },
+        {
+          "frame": "A00",
+          "ms": 150
+        }
+      ]
+    }
+  }
+}

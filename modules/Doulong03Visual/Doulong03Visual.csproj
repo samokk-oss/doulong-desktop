@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>Doulong03Visual</AssemblyName>
+    <GenerateTargetPlatformAttribute>false</GenerateTargetPlatformAttribute><GenerateSupportedOSPlatformAttribute>false</GenerateSupportedOSPlatformAttribute><GenerateAssemblyInfo>False</GenerateAssemblyInfo>
+    <UseWPF>True</UseWPF>
+    <TargetFramework>net10.0-windows</TargetFramework>
+  </PropertyGroup>
+  <PropertyGroup>
+    <LangVersion>latest</LangVersion><Nullable>annotations</Nullable>
+    <AllowUnsafeBlocks>True</AllowUnsafeBlocks>
+    <CheckForOverflowUnderflow>False</CheckForOverflowUnderflow>
+  </PropertyGroup>
+  <PropertyGroup />
+  <ItemGroup />
+  <ItemGroup />
+  <ItemGroup><ProjectReference Include="..\WizardV3\WizardV3.csproj" /></ItemGroup></Project>

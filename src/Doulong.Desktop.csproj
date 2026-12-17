@@ -1,13 +1,20 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <OutputType>WinExe</OutputType>
-    <TargetFramework>net10.0-windows</TargetFramework>
-    <UseWPF>true</UseWPF>
-    <UseWindowsForms>true</UseWindowsForms>
-    <Nullable>enable</Nullable>
     <AssemblyName>Doulong</AssemblyName>
+    <RootNamespace>Doulong</RootNamespace>
+    <OutputType>WinExe</OutputType>
+    <UseWPF>true</UseWPF><ApplicationIcon>Doulong-Desktop.ico</ApplicationIcon>
+    <UseWindowsForms>true</UseWindowsForms>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <LangVersion>preview</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Nullable>annotations</Nullable>
   </PropertyGroup>
   <ItemGroup>
-    <Content Include="Art\**\*.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <ProjectReference Include="..\modules\Motion\Motion.csproj" />
+    <ProjectReference Include="..\modules\Doulong03Visual\Doulong03Visual.csproj" />
+    <ProjectReference Include="..\modules\GameEconomy\GameEconomy.csproj" />
+    <ProjectReference Include="..\modules\WizardV3\WizardV3.csproj" />
+    <None Update="Art\**\*;WorkMouse.png;Commute8.png;Doulong-Desktop.ico" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

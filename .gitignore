@@ -11,3 +11,7 @@ site.endpoint
 *.p12
 *.pem
 *.key
+
+/verification-local/
+
+/verification-local/

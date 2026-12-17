@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <AssemblyName>Bridge</AssemblyName>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\WizardV3\WizardV3.csproj" />
+    <ProjectReference Include="..\Doulong03Visual\Doulong03Visual.csproj" />
+  </ItemGroup>
+</Project>

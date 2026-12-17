@@ -1,35 +1,41 @@
 # 豆龙桌宠
 
-Windows 本地桌宠。它可以沿任务栏移动，有方向动画和视线跟随，并支持本地互动。
+一个 Windows 桌面宠物。豆龙会在任务栏附近走动、张望、和你互动，也可以照看农场、去钓鱼、旅行和上班。
 
+## 游戏预览
 
-## 画面预览
+![豆龙桌宠的角色美术](docs/images/doulong-desktop.jpg)
 
-![豆龙桌宠的紫发小龙角色原画；开源基础版支持桌面移动、方向动画和本地互动](docs/images/doulong-desktop.jpg)
+- **游戏地图**：从地图进入农场、鱼塘、旅行、商店和衣柜。
+- **农场和鱼塘**：种植、收获和钓鱼，收获可以留在仓库，也能作为旅行补给。
+- **旅行**：食物决定近、中、远路线，不扣金币。可以在出发后手动中止，也可以看本地旅行手帐和相册。公开版没有联网生成自拍。
+- **换装**：水手服、睡衣、邮差服和巫师服。扭蛋抽服装碎片，攒齐同款 6 片后换整套；已解锁的服装可在衣柜穿戴。
 
-下图为**开发版美术预览**，不是实机截图；对应的地图、旅行与换装功能尚未全部合入当前公开版。
+![农场、鱼塘和旅行明信片美术预览](docs/images/doulong-world.jpg)
 
-![从左到右：农场、鱼塘和旅行明信片的开发版美术](docs/images/doulong-world.jpg)
+![水手服、睡衣、邮差服和巫师服美术预览](docs/images/doulong-outfits.jpg)
 
-![豆龙穿着水手服、睡衣、邮差服、巫师服的角色原画](docs/images/doulong-outfits.jpg)
+## 上班模式
 
-## 这个仓库是什么
+从桌宠菜单选 **上班**。豆龙会在任务栏旁摆起小工位，敲键盘、操作鼠标；点 **下班** 结束，按有效上班时长结算游戏金币。下面是待机、左爪和右爪三张动作帧。键盘和鼠标由程序另外绘制。
 
-这是可以从源码构建的基础版，不是当前完整测试 EXE 的可复现源码。测试 EXE 中的后续地图、旅行、服装等功能并未全部整合回这个源码快照。这里没有个人存档、聊天记录、专用中转、凭证或历史构建产物。
+![豆龙上班时的待机、左爪敲键和右爪敲键动作帧](docs/images/doulong-work.jpg)
 
-源码版禁用聊天服务和截图接入。默认不访问 Dot，不读取原安装的私用连接配置，也不需要 API Key。本源码版使用单独的本地数据目录，不覆盖安装版存档。
+## 从源码运行
 
-## 构建与测试
-
-在 Windows 安装 .NET 10 SDK 后执行：
+需要 Windows 和 .NET 10 SDK。项目及其游戏模块从源码构建，不依赖已安装的豆龙或旧游戏 DLL。
 
     dotnet build .\src\Doulong.Desktop.csproj -c Release
-    dotnet run --project .\tests\Doulong.Tests.csproj -c Release -- .\src\Art
+    .\src\bin\Release\net10.0-windows\Doulong.exe
 
-运行生成的 Doulong.exe 时保留同目录的运行文件和 Art 文件夹。
+保留 EXE 同目录的文件及 Art 文件夹。运行综合自检（使用临时游戏状态）：
+
+    .\src\bin\Release\net10.0-windows\Doulong.exe --check-community-integration
+    dotnet run --project .\modules\EconomyTests\EconomyTests.csproj -c Release
+
+命令行自检以进程退出码 0 表示通过。地图、旅行、衣柜和上班属于本地游戏功能；公开仓库不包含个人存档、Dot 配对、私人中转或屏幕采集。公开版的本地游戏数据独立存放，不覆盖原安装。
 
 ## 许可证
 
-- 代码与软件说明：[MIT](LICENSE)。
-- 豆龙自有美术：[CC BY 4.0](ART-LICENSE.md)。以清单所列的可授权素材为准。
-- 第三方素材和依赖如有独立许可，以各自许可为准。
+- 源码：[MIT](LICENSE)。
+- 豆龙自有美术：[CC BY 4.0](ART-LICENSE.md)。
