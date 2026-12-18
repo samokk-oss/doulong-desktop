@@ -10,6 +10,18 @@ internal static class Program
 	public static void Main(string[] args)
 	{
 		if (args is ["--check-community-integration"]) { Environment.ExitCode = PetWindow.CheckCommunityIntegration(); return; }
+		if (args is ["--check-desktop-memos"])
+		{
+			string temp = Path.Combine(Path.GetTempPath(), "Doulong-DesktopMemo-Test-" + Guid.NewGuid().ToString("N"));
+			try { Environment.ExitCode = DesktopMemoPanel.Verify(temp); }
+			finally
+			{
+				foreach (string file in new[] { "synthetic-memos.json", "memo-desktop.v1.json", "memo-panel-preview.png" })
+					File.Delete(Path.Combine(temp, file));
+				if (Directory.Exists(temp)) Directory.Delete(temp);
+			}
+			return;
+		}
 		if (args.Length == 1 && args[0] == "--check-interaction-art")
 		{
 			Environment.ExitCode = PetWindow.CheckPlayArt();

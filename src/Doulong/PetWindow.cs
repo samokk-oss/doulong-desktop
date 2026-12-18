@@ -25329,6 +25329,7 @@ internal sealed partial class PetWindow : Window
 		{
 			Update();
 		};
+		DesktopMemoPanel.Attach(this, MemoFile, OpenNotebook);
 	}
 
 	private bool StartDrag(int initialX)
