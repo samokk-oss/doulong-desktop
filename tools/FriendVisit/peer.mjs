@@ -1,4 +1,5 @@
 import {validInvite,parsePose,parseHostFrame} from './protocol.mjs';
+import {DeskVisitLedger,parseVisitCommand,parseVisitState} from './desk-visits.mjs';
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
 function gather(pc,signal){
  if(signal.aborted)return Promise.reject(Error('stopped'));
@@ -13,6 +14,8 @@ function gather(pc,signal){
 }
 export class VisitRoom extends EventTarget {
  #controller=new AbortController();#peers=new Map();#room='';#token='';#slot=0;#host=false;#started=false; #ice;#members=[];#poses=new Map();#localSeq=-1;
+ #desk=new DeskVisitLedger();#deskTimer=null;#deskState=null;#deskViews=new Map();
+ get deskVisit(){return this.#deskState?{...this.#deskState}:null;}
  get members(){return this.#members.slice();}
  get playerId(){return this.#host?0:this.#slot||null;}
  get invite(){return this.#room;}
@@ -25,10 +28,10 @@ export class VisitRoom extends EventTarget {
  }
  async #begin(){
   if(this.#started||this.#controller.signal.aborted)throw Error('session-not-reusable');
-  this.#started=true;const c=await this.#api('/config');if(c.version!==2)throw Error('incompatible-version');this.#ice=c.iceServers;
+  this.#started=true;const c=await this.#api('/config');if(c.version!==3)throw Error('incompatible-version');this.#ice=c.iceServers;
  }
  #new(id){
-  const p={pc:new RTCPeerConnection({iceServers:this.#ice}),channel:null,last:-1,lastTime:-Infinity,open:false};
+  const p={pc:new RTCPeerConnection({iceServers:this.#ice}),channel:null,last:-1,lastTime:-Infinity,visitWindow:0,visitCount:0,open:false};
   this.#peers.set(id,p);
   p.pc.onconnectionstatechange=()=>{
    const state=p.pc.connectionState;
@@ -51,12 +54,24 @@ export class VisitRoom extends EventTarget {
   channel.onclose=()=>this.#drop(id);
   channel.onmessage=e=>{
    if(this.#host){
+    const command=parseVisitCommand(e.data);
+    if(command){
+     const now=performance.now();
+     if(now-p.visitWindow>=1000){p.visitWindow=now;p.visitCount=0;}
+     if(p.open&&++p.visitCount<=12)this.#handleVisit(id,command);
+     return;
+    }
     const m=parsePose(e.data),now=performance.now();
     if(!p.open||!m||m.seq<=p.last||now-p.lastTime<30)return;
     p.last=m.seq;p.lastTime=now;this.#poses.set(id,m);
     this.#broadcast({v:2,type:'pose',actor:id,pose:m},id);
     this.#emit('pose',{id,pose:m});
    }else{
+    const desk=parseVisitState(e.data);
+    if(desk){
+     if(!desk.visit||(desk.visit.peer!==this.#slot&&this.#members.includes(desk.visit.peer)))this.#setDesk(desk.visit);
+     return;
+    }
     const frame=parseHostFrame(e.data);
     if(!frame||!this.#slot)return;
     if(frame.type==='roster'){
@@ -69,10 +84,40 @@ export class VisitRoom extends EventTarget {
    }
   };
  }
+ #setDesk(next){
+  if(JSON.stringify(this.#deskState)===JSON.stringify(next))return;
+  this.#deskState=next;this.#emit('desk-visit',{visit:this.deskVisit});
+ }
+ #syncDesks(){
+  this.#desk.prune(this.#members,performance.now());
+  for(const id of this.#deskViews.keys())if(!this.#members.includes(id))this.#deskViews.delete(id);
+  const own=this.#members.includes(0)?this.#desk.view(0):null;
+  for(const [id,p] of this.#peers){
+   if(!p.open||!this.#members.includes(id))continue;
+   const visit=this.#desk.view(id), formatted=JSON.stringify(visit);
+   if(this.#deskViews.get(id)!==formatted&&this.#post(p,{v:2,type:'visit-state',visit}))this.#deskViews.set(id,formatted);
+  }
+  this.#setDesk(own);
+ }
+ #handleVisit(actor,command){
+  const applied=this.#desk.apply(actor,command,this.#members,performance.now());
+  this.#syncDesks();return applied;
+ }
+ // UI must only accept after it can show a visitor overlay; an accepted state is
+ // the source-side signal to hide the local pet and put down its wooden sign.
+ sendVisit(op,arg){
+  if(this.#controller.signal.aborted)return false;
+  const frame=op==='request'?{v:2,type:'visit',op,peer:arg}:{v:2,type:'visit',op,id:arg};
+  const cmd=parseVisitCommand(JSON.stringify(frame));
+  if(!cmd)return false;
+  if(this.#host)return this.#handleVisit(0,cmd);
+  const p=this.#peers.get(0);return !!p&&this.#post(p,frame);
+ }
  #post(p,data){
   if(p.channel?.readyState!=='open')return false;
-  if(p.channel.bufferedAmount>(data.type==='roster'?65536:16384)){
-   if(data.type==='roster')queueMicrotask(()=>p.pc.close());
+  const control=data.type!=='pose';
+  if(p.channel.bufferedAmount>(control?65536:16384)){
+   if(control)queueMicrotask(()=>p.pc.close());
    return false;
   }
   try{p.channel.send(JSON.stringify(data));return true;}catch{return false;}
@@ -83,6 +128,8 @@ export class VisitRoom extends EventTarget {
  #setRoster(next){
   if(next.length===this.#members.length&&next.every((id,i)=>id===this.#members[i]))return;
   const previous=this.#members;this.#members=next;
+  if(this.#host)this.#syncDesks();
+  else if(this.#deskState&&(!next.includes(this.#slot)||!next.includes(this.#deskState.peer)))this.#setDesk(null);
   this.#emit('roster',{members:next.slice()});
   for(const id of previous)if(!next.includes(id)){this.#poses.delete(id);this.#emit('member-leave',{id});}
   for(const id of next)if(!previous.includes(id))this.#emit('member-join',{id});
@@ -112,6 +159,7 @@ export class VisitRoom extends EventTarget {
    const {room,token,expires}=await this.#api('/rooms',{});
    this.#room=room;this.#token=token;
    this.#setRoster([0]);
+   this.#deskTimer=setInterval(()=>this.#syncDesks(),700);
    void this.#hostPoll(expires);return room;
   }catch(e){await this.close();throw e;}
  }
@@ -177,6 +225,8 @@ export class VisitRoom extends EventTarget {
   if(this.#controller.signal.aborted)return;
   const path=this.#room&&this.#token?'/rooms/'+this.#room+'/leave'+(this.#host?'':'/'+this.#slot):null;
   this.#controller.abort();
+  clearInterval(this.#deskTimer);
+  this.#setDesk(null);
   for(const id of this.#peers.keys())this.#drop(id);
   this.#setRoster([]);
   if(path)try{await fetch(path,{method:'POST',headers:{Authorization:'Bearer '+this.#token},keepalive:true,signal:AbortSignal.timeout(2000)});}catch{}

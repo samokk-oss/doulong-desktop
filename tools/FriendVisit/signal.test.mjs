@@ -59,3 +59,31 @@ test('host envelopes reject spoofable/malformed actor and membership data',()=>{
  assert.equal(parsePose(JSON.stringify(packet)),null);
  assert.equal(parseHostFrame('x'.repeat(513)),null);
 });
+
+test('desk visit requires recipient agreement and clears on return, expiry or disconnect',async()=>{
+ const {DeskVisitLedger,parseVisitCommand,parseVisitState}=await import('./desk-visits.mjs');
+ const desk=new DeskVisitLedger(), all=[0,1,2,3];
+ assert.equal(desk.apply(1,{op:'request',peer:1},all,0),false);
+ assert.equal(desk.apply(1,{op:'request',peer:2},all,0),true);
+ const invite=desk.view(2);
+ assert.equal(desk.view(1).phase,'asking');assert.equal(invite.phase,'invited');assert.equal(desk.view(3),null);
+ assert.equal(desk.apply(0,{op:'request',peer:1},all,0),false);
+ assert.equal(desk.apply(0,{op:'request',peer:3},all,0),true);
+ assert.equal(desk.apply(1,{op:'accept',id:invite.id},all,1),false);
+ assert.equal(desk.apply(3,{op:'accept',id:invite.id},all,1),false);
+ assert.equal(desk.apply(2,{op:'accept',id:invite.id},all,2),true);
+ assert.equal(desk.view(1).phase,'away');assert.equal(desk.view(2).phase,'hosting');
+ assert.equal(desk.apply(1,{op:'return',id:invite.id},all,3),true);
+ assert.equal(desk.view(1),null);assert.equal(desk.view(2),null);
+ desk.prune(all,26000);assert.equal(desk.view(3),null);
+ assert.equal(desk.apply(1,{op:'request',peer:2},all,30000),true);
+ const id=desk.view(1).id;
+ assert.notEqual(id,invite.id);
+ assert.equal(desk.apply(2,{op:'accept',id:invite.id},all,30001),false);
+ assert.equal(desk.apply(2,{op:'accept',id},all,30001),true);
+ desk.prune([0,1,3],30002);assert.equal(desk.view(1),null);
+ assert.equal(parseVisitCommand(JSON.stringify({v:2,type:'visit',op:'request',peer:0})).peer,0);
+ assert.equal(parseVisitCommand(JSON.stringify({v:2,type:'visit',op:'accept',id,actor:2})),null);
+ assert.equal(parseVisitState(JSON.stringify({v:2,type:'visit-state',visit:{id,phase:'hosting',peer:0}})).visit.phase,'hosting');
+ assert.equal(parseVisitState(JSON.stringify({v:2,type:'visit-state',visit:{id,phase:'hosting',peer:0,screen:'no'}})),null);
+});

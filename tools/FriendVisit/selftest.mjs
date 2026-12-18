@@ -22,9 +22,30 @@ try{
  if(a.sendPose({v:1,type:'pose',seq:1,x:210,action:'walk',outfit:'wizard'})!==1)throw Error('missing guest route');
  if((await Promise.all(inbound)).some(x=>x.pose.x!==210)||senderEcho)throw Error('wrong guest fanout');
  if(a.sendPose({v:1,type:'pose',seq:1,x:222,action:'walk',outfit:'wizard'})!==0)throw Error('duplicate sequence was sent');
+ // A visits B (both guests) without involving C. A remains home during the invitation.
+ const invitation=once(b,'desk-visit',x=>x.visit?.phase==='invited');
+ if(!a.sendVisit('request',b.playerId))throw Error('could not request desk visit');
+ const {visit}=await invitation;
+ await state(()=>a.deskVisit?.phase==='asking'&&c.deskVisit===null&&host.deskVisit===null,4000);
+ const arrival=once(a,'desk-visit',x=>x.visit?.phase==='away');
+ if(!b.sendVisit('accept',visit.id))throw Error('could not accept visit');
+ await arrival;await state(()=>b.deskVisit?.phase==='hosting'&&a.deskVisit?.peer===b.playerId,4000);
+ const back=once(a,'desk-visit',x=>x.visit===null);
+ if(!a.sendVisit('return',visit.id))throw Error('could not return');
+ await back;await state(()=>b.deskVisit===null,4000);
+
+ // Visit C, then C disconnects. The source must immediately clear its away sign state.
+ const inviteC=once(c,'desk-visit',x=>x.visit?.phase==='invited');
+ if(!a.sendVisit('request',c.playerId))throw Error('could not request second visit');
+ const packet=await inviteC;
+ const awayC=once(a,'desk-visit',x=>x.visit?.phase==='away');
+ if(!c.sendVisit('accept',packet.visit.id))throw Error('could not accept second visit');
+ await awayC;
+ const autoHome=once(a,'desk-visit',x=>x.visit===null);
+
  const leaving=c.playerId;
  const left=once(b,'member-leave',x=>x.id===leaving);
- await c.close();await left;await state(()=>host.connected===2&&!host.members.includes(leaving)&&sameMembers(a,b),6000);
+ await c.close();await Promise.all([left,autoHome]);await state(()=>host.connected===2&&!host.members.includes(leaving)&&sameMembers(a,b),6000);
  const snap=once(d,'pose',x=>x.id===a.playerId);
  await d.join(invite);
  if((await snap).pose.x!==210)throw Error('new guest did not receive existing pose');
@@ -32,5 +53,5 @@ try{
  const closed=[a,b,d].map(g=>once(g,'room-closed'));
  await host.close();await Promise.all(closed);
  await state(()=>[a,b,d].every(g=>g.members.length===0&&g.connected===0),6000);
- r.textContent='PASS: four peers; matching rosters; guest-to-guest pose; independent exit; late join snapshot; host shutdown.';
+ r.textContent='PASS: four peers; guest fanout; desk invitation and consent; return and disconnect clear away state; late join; host shutdown.';
 }catch(e){r.textContent='FAIL: '+e.message;}finally{await Promise.all([host.close(),...guests.map(g=>g.close())]);}
