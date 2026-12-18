@@ -17,11 +17,11 @@ internal static class DotSubscriptionSetup
 {
     private const string HostName = "com.doulong.community_bubble";
     private const string RegistryPath = @"Software\Microsoft\Edge\NativeMessagingHosts\" + HostName;
-    private static string Bundle => Path.Combine(AppContext.BaseDirectory, "DotSubscription");
+    private static string Bundle => BundledDotAssets.Bundle;
     private const string EdgeExtensionsUrl = "edge://extensions/";
     private const string DotWebEntry = "https://chatgpt.com/auth/login?next=%2Fdots";
     private static readonly string[] ExtensionFiles = ["manifest.json", "watch.js", "local.js", "panel.html", "panel.js"];
-    private static string Extension => ExtensionFolderFor(AppContext.BaseDirectory);
+    private static string Extension => Path.Combine(Bundle, "edge");
     internal static string ExtensionFolderFor(string installDirectory) => Path.Combine(installDirectory, "DotSubscription", "edge");
     private static string Host => Path.Combine(Bundle, "host", "DoulongCommunityBrowserHost.exe");
 
@@ -136,7 +136,7 @@ internal static class DotSubscriptionSetup
         {
             string file = Path.Combine(Extension, name);
             if (!File.Exists(file))
-                throw new InvalidOperationException("这份包缺少豆龙扩展文件。请解压完整发布包，不要只复制 EXE。");
+                throw new InvalidOperationException("这份安装缺少豆龙扩展文件。单文件版请重新下载完整 EXE；源码构建版请保留完整输出目录。");
             RequireNotLinked(file, directory: false);
         }
     }

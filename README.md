@@ -1,5 +1,7 @@
 # 豆龙桌宠
 
+Windows x64 单文件版：[GitHub Releases 下载](https://github.com/samokk-oss/doulong-desktop/releases/latest)。不用另外下载网页扩展；它随游戏解包，首次在 Edge 加载仍由玩家确认。
+
 一个 Windows 桌面宠物。豆龙会在任务栏附近走动、张望、和你互动，也可以照看农场、去钓鱼、旅行和上班。
 
 ## 游戏预览

@@ -73,7 +73,7 @@ function readingState(){
  const bounds=el.getBoundingClientRect();
  return bounds.width>0&&bounds.height>0;
 }
-let controller, inProbe=false, path='', nextProbe=0, grant, phase='loaded';
+let controller, inProbe=false, path='', nextProbe=0, grant;
 function begin(token,original){
  const initial=rows(); if(!initial)return; const anchor=initial.at(-1); if(anchor&&!id(anchor))return;
  const seen=new Set(initial.map(id));const pending=new Map();
@@ -152,23 +152,19 @@ function begin(token,original){
  }
  controller={token,stop};tick=setInterval(scan,220);
 }
-chrome.runtime.onMessage.addListener((m,s,reply)=>{
- if(s.id!==chrome.runtime.id)return;
- if(m?.type==='panel-health'&&s.url===chrome.runtime.getURL('panel.html')){
-  reply({phase:dotRoom(location.href)?phase:'not-dot'});return;
- }
- if(m?.type==='control-stop'&&controller?.token===m.token)controller.stop();
+chrome.runtime.onMessage.addListener((m,s)=>{
+ if(s.id===chrome.runtime.id&&m?.type==='control-stop'&&controller?.token===m.token)controller.stop();
 });
 async function detect(){
  const current=location.href;
  if(path!==current){
   const old=grant;grant=undefined;
   controller?.stop();
-  path=current;nextProbe=0;phase='loaded';
+  path=current;nextProbe=0;
   if(old)chrome.runtime.sendMessage({type:'detach',token:old}).catch(()=>{});
  }
  if(!dotRoom(current)||inProbe||Date.now()<nextProbe)return;
- inProbe=true;phase='probing';
+ inProbe=true;
  try{
   const r=await chrome.runtime.sendMessage({type:'probe',url:current});
   if(location.href!==current)return;
@@ -178,10 +174,9 @@ async function detect(){
     controller?.stop();begin(r.token,current);
     chrome.runtime.sendMessage({type:'layout',token:r.token,ready:!!controller}).catch(()=>{});
    }
-   phase=controller?'watching':'layout-missing';
    nextProbe=Date.now()+(controller?12000:1000);
-  }else{controller?.stop();phase=['paused','busy','waiting','rejected','failed'].includes(r?.status)?r.status:'worker-no-reply';nextProbe=Date.now()+4000;}
- }catch{controller?.stop();phase='worker-no-reply';nextProbe=Date.now()+4000;}
+  }else{controller?.stop();nextProbe=Date.now()+4000;}
+ }catch{controller?.stop();nextProbe=Date.now()+4000;}
  finally{inProbe=false;}
 }
 setInterval(detect,500);

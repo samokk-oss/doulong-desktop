@@ -121,16 +121,13 @@ test('wrong, unbound, paused and child-frame pages cannot start scanning',async(
  assert.equal((await w.send(probe(roomUrl),sender())).status,'authorized');
 });
 test('watch script does not touch message DOM before its binding is accepted',async()=>{
- let queries=0, wake, healthListener, auth=false, posted=[];
+ let queries=0, wake, auth=false, posted=[];
  const location={href:origin+'/c/synthetic'};
  const document={querySelectorAll:()=>{queries++;return [];}};
- const chrome={runtime:{id:'fixture',getURL:p=>'chrome-extension://fixture/'+p,onMessage:{addListener(f){healthListener=f;}},sendMessage:async m=>{posted.push(m);return auth?{status:'authorized',token:'t'}:{status:'waiting'};}}};
+ const chrome={runtime:{id:'fixture',onMessage:{addListener(){}},sendMessage:async m=>{posted.push(m);return auth?{status:'authorized',token:'t'}:{status:'waiting'};}}};
  const ctx={URL,location,document,chrome,setInterval:f=>{wake=f;},addEventListener(){},Date:{now:()=>0}};
  runInNewContext(watcher,ctx);
  assert.equal(posted.length,0);
- let page;
- healthListener({type:'panel-health'},{id:'fixture',url:'chrome-extension://fixture/panel.html'},r=>page=r);
- assert.equal(page.phase,'not-dot');
  assert.equal(queries,0);
  location.href=origin+'/dots/not-my-room';
  await wake();
