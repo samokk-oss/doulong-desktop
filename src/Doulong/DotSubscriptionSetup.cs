@@ -222,7 +222,76 @@ internal static class DotSubscriptionSetup
         if (removals != 1 || hints[^1] != RemoveHint || configured) { window.Close(); return 18; }
         bool rendered = PetWindow.CheckDotSubscriptionHintBubble();
         window.Close();
-        return hints[^1] is not null ? 19 : rendered ? 0 : 20;
+        return hints[^1] is not null ? 19 : !rendered ? 20 : CheckHelpEntry() ? 0 : 22;
+    }
+
+    private const string HelpTitle = "Dot 接入说明";
+
+    internal static MenuItem[] SettingsEntries(Action openHelp, Action openSubscription)
+    {
+        MenuItem Entry(string title, string automationId, Action action)
+        {
+            var item = new MenuItem { Header = title };
+            System.Windows.Automation.AutomationProperties.SetAutomationId(item, automationId);
+            item.Click += (_, _) => action();
+            return item;
+        }
+        return [Entry(HelpTitle, "OpenDotIntegrationHelp", openHelp),
+                Entry("订阅 Dot 消息", "OpenDotSubscription", openSubscription)];
+    }
+
+    private static readonly (string Heading, string Body)[] GuideSections =
+    [
+        ("网页回复同步", "在 Edge 登录自己的账号，打开已有的 Dot 私聊。豆龙右键菜单选「设置 → 订阅 Dot 消息」，按气泡提示首次加载随包扩展，并由你在 Edge 确认。"),
+        ("只绑定一次", "复制这条私聊的网址和 Edge 扩展卡片上的 ID，粘贴到订阅窗口，再点「配置本机接收」。打开或刷新绑定的私聊，等一条新回复测试。之后不用按快捷键，也不用点「开启当前页同步」。"),
+        ("同步什么", "只把这条私聊的新助手回复、可读的图片预览和附件入口同步到本机。不转发你发的话，也不补发历史。如果旅行故事或自拍已发在该私聊，它就和普通回复一样同步。"),
+        ("原有 Dot 联动", "ChatGPT 的「电脑和应用」授权不等于豆龙已接通。豆龙输入框直发、旅行任务、手帐提醒、主动搭话、农场和鱼塘行动回执不由网页扩展开通。已配置的旧联动照旧，各项开关独立；截图仍需单独授权。"),
+        ("安全与关闭", "查看这份说明不会启动配对、授予权限或改动绑定。不需要密码、Cookie、会话令牌或 API Key。要停止网页同步，可在扩展菜单暂停，或在「订阅 Dot 消息」里解除本机配置。")
+    ];
+
+    internal static Window BuildHelp(Window? owner = null)
+    {
+        var panel = new StackPanel { Margin = new Thickness(21) };
+        var scroll = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        var help = new Window
+        {
+            Title = HelpTitle, Content = scroll, Width = 455, MinWidth = 365,
+            SizeToContent = SizeToContent.Height, MaxHeight = Math.Max(350, SystemParameters.WorkArea.Height - 55),
+            ShowInTaskbar = false, Background = new SolidColorBrush(Color.FromRgb(250, 245, 255)),
+            WindowStartupLocation = owner is { IsVisible: true } ? WindowStartupLocation.CenterOwner : WindowStartupLocation.CenterScreen
+        };
+        if (owner is { IsVisible: true }) help.Owner = owner;
+        var ink = new SolidColorBrush(Color.FromRgb(76, 48, 106));
+        void Text(string content, double size, bool heading)
+        {
+            panel.Children.Add(new TextBlock { Text = content, Foreground = ink, FontSize = size,
+                FontWeight = heading ? FontWeights.Bold : FontWeights.Normal, TextWrapping = TextWrapping.Wrap,
+                Margin = heading ? new Thickness(0, 8, 0, 4) : new Thickness(0, 0, 0, 5) });
+        }
+        Text(HelpTitle, 23, true);
+        foreach (var (heading, body) in GuideSections)
+        {
+            Text(heading, 14, true);
+            Text(body, 13, false);
+        }
+        return help;
+    }
+
+    private static bool CheckHelpEntry()
+    {
+        int helpCount = 0, setupCount = 0;
+        var entries = SettingsEntries(() => helpCount++, () => setupCount++);
+        entries[0].RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        if (helpCount != 1 || setupCount != 0 || !Equals(entries[0].Header, HelpTitle)) return false;
+        entries[1].RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        if (helpCount != 1 || setupCount != 1) return false;
+        var help = BuildHelp();
+        var panel = (StackPanel)((ScrollViewer)help.Content).Content;
+        var text = string.Join(" ", panel.Children.OfType<TextBlock>().Select(x => x.Text));
+        bool ok = help.Title == HelpTitle && text.Contains("旅行") && text.Contains("手帐") &&
+            text.Contains("农场") && text.Contains("鱼塘") && text.Contains("不会启动配对");
+        help.Close();
+        return ok;
     }
 
     internal sealed record SetupActions(Action OpenEdge, Action OpenFolder, Action CopyPath, Action<string, string> Save,

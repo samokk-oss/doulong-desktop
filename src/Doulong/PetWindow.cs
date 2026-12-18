@@ -1170,6 +1170,7 @@ internal sealed partial class PetWindow : Window
 
 	private Window? _bubble;
 	private Window? _dotSubscriptionWindow;
+	private Window? _dotIntegrationHelp;
 	private Border? _dotSubscriptionHint;
 
 	private readonly ChatSubmitGate _submitGate = new ChatSubmitGate();
@@ -24221,9 +24222,8 @@ internal sealed partial class PetWindow : Window
 			menuItem14.Items.Add(new Separator());
 			menuItem14.Items.Add(menuItem15);
 		}
-		var dotSubscription = new System.Windows.Controls.MenuItem { Header = "订阅 Dot 消息" };
-		dotSubscription.Click += (_, _) => OpenDotSubscriptionGuide();
-		Add(menuItem14, dotSubscription);
+		foreach (var entry in DotSubscriptionSetup.SettingsEntries(OpenDotIntegrationHelp, OpenDotSubscriptionGuide))
+			Add(menuItem14, entry);
 		Root(menuItem14, "设置", Tone(236, 226, 248), "M9,2 H13 L14,5 L17,4 L19,7 L17,10 V12 L19,15 L17,18 L14,17 L13,20 H9 L8,17 L5,18 L3,15 L5,12 V10 L3,7 L5,4 L8,5 Z M14,11 A3,3 0 1 1 8,11 A3,3 0 0 1 14,11");
 		static void Add(System.Windows.Controls.MenuItem parent, System.Windows.Controls.MenuItem? item)
 		{
@@ -28300,6 +28300,20 @@ internal sealed partial class PetWindow : Window
 		if (!string.IsNullOrWhiteSpace(message))
 			AppendPersistentBubble(message, setupHint: true);
 		if (previous is not null) DismissVisibleReply(previous);
+	}
+
+	private void OpenDotIntegrationHelp()
+	{
+		if (_dotIntegrationHelp is { } existing)
+		{
+			if (existing.WindowState == WindowState.Minimized) existing.WindowState = WindowState.Normal;
+			existing.Activate();
+			return;
+		}
+		var help = DotSubscriptionSetup.BuildHelp(this);
+		_dotIntegrationHelp = help;
+		help.Closed += (_, _) => _dotIntegrationHelp = null;
+		help.Show();
 	}
 
 	internal void OpenDotSubscriptionGuide()
