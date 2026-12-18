@@ -6,7 +6,6 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -19,7 +18,7 @@ internal static class DotSubscriptionSetup
     private const string HostName = "com.doulong.community_bubble";
     private const string RegistryPath = @"Software\Microsoft\Edge\NativeMessagingHosts\" + HostName;
     private static string Bundle => Path.Combine(AppContext.BaseDirectory, "DotSubscription");
-    private const string EdgeExtensionsUrl = EdgeExtensionsNavigation.Url;
+    private const string EdgeExtensionsUrl = "edge://extensions/";
     private static readonly string[] ExtensionFiles = ["manifest.json", "watch.js", "local.js", "panel.html", "panel.js"];
     private static string Extension => ExtensionFolderFor(AppContext.BaseDirectory);
     internal static string ExtensionFolderFor(string installDirectory) => Path.Combine(installDirectory, "DotSubscription", "edge");
@@ -160,21 +159,18 @@ internal static class DotSubscriptionSetup
             ValidExtensionId(new string('q', 32)) || !ValidExtensionId(new string('a', 32))) return 10;
         if (!File.Exists(Host) || ExtensionFiles.Any(name => !File.Exists(Path.Combine(Extension, name)))) return 11;
         string fakeInstall = Path.Combine(Path.GetTempPath(), "任意玩家的游戏目录");
-        if (ExtensionFolderFor(fakeInstall) != Path.Combine(fakeInstall, "DotSubscription", "edge") ||
-            !EdgeExtensionsNavigation.MakeStartInfo("msedge.exe").ArgumentList.SequenceEqual(["--new-window", EdgeExtensionsUrl]) ||
-            !EdgeExtensionsNavigation.MatchesAddress(EdgeExtensionsUrl) || EdgeExtensionsNavigation.MatchesAddress("https://extensions.example"))
-            return 21;
-        int edge = 0, folder = 0, copy = 0, saves = 0, removals = 0, copiedUrl = 0;
+        if (ExtensionFolderFor(fakeInstall) != Path.Combine(fakeInstall, "DotSubscription", "edge")) return 21;
+        int folder = 0, copy = 0, saves = 0, removals = 0;
         bool configured = false;
         var hints = new System.Collections.Generic.List<string?>();
         string fakeId = new('a', 32);
         string fakeAddress = "https://chatgpt.com/dots/" + room;
-        var mock = new SetupActions(() => { edge++; return Task.FromResult(edge == 1); }, () => folder++, () => copy++, (url, id) =>
+        var mock = new SetupActions(() => folder++, () => copy++, (url, id) =>
         {
             if (url != fakeAddress || id != fakeId) throw new InvalidOperationException("invalid fixture");
             saves++;
             configured = true;
-        }, () => { removals++; configured = false; }, () => configured, () => copiedUrl++);
+        }, () => { removals++; configured = false; }, () => configured);
         var window = Build(bubble: hints.Add, workflow: mock);
         window.ShowActivated = false;
         window.Show();
@@ -184,15 +180,13 @@ internal static class DotSubscriptionSetup
         var buttons = items.OfType<Panel>().SelectMany(x => x.Children.OfType<Button>())
             .ToDictionary(System.Windows.Automation.AutomationProperties.GetAutomationId);
         var fields = items.OfType<TextBox>().ToArray();
-        bool correct = new[] { "OpenDotEdgeAddons", "CopyDotEdgeAddress", "OpenBundledDotExtension", "CopyDotExtensionPath",
-            "RegisterDotReceiver", "UnregisterDotReceiver" }.All(buttons.ContainsKey) && fields.Length == 2;
-        if (!correct || hints.LastOrDefault() != InstallHint) { window.Close(); return 12; }
+        bool correct = new[] { "OpenBundledDotExtension", "CopyDotExtensionPath", "RegisterDotReceiver", "UnregisterDotReceiver" }
+            .All(buttons.ContainsKey) && !buttons.ContainsKey("OpenDotEdgeAddons") && !buttons.ContainsKey("CopyDotEdgeAddress")
+            && items.OfType<TextBlock>().Any(x => x.Text.Contains(EdgeExtensionsUrl)) && fields.Length == 2;
+        if (!correct || hints.LastOrDefault() != InstallHint || !InstallHint.Contains(EdgeExtensionsUrl)) { window.Close(); return 12; }
         void Click(string id) => buttons[id].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        Click("OpenDotEdgeAddons"); Click("OpenDotEdgeAddons");
-        if (hints[^1] != EdgeFallbackHint) { window.Close(); return 23; }
-        Click("CopyDotEdgeAddress"); Click("OpenBundledDotExtension"); Click("CopyDotExtensionPath");
-        if (edge != 2 || copiedUrl != 1 || folder != 1 || copy != 1 || !hints.Contains(EdgeHint)
-            || !hints[^1]!.Contains("选择文件夹")) { window.Close(); return 13; }
+        Click("OpenBundledDotExtension"); Click("CopyDotExtensionPath");
+        if (folder != 1 || copy != 1 || !hints[^1]!.Contains("选择文件夹")) { window.Close(); return 13; }
         Click("RegisterDotReceiver");
         if (configured || hints[^1] != "invalid fixture") { window.Close(); return 14; }
         fields[0].Text = fakeAddress;
@@ -225,7 +219,7 @@ internal static class DotSubscriptionSetup
 
     private static readonly (string Heading, string Body)[] GuideSections =
     [
-        ("网页回复同步", "在 Edge 登录自己的账号，打开已有的 Dot 私聊。豆龙右键菜单选「设置 → 订阅 Dot 消息」，按气泡提示首次加载随包扩展，并由你在 Edge 确认。"),
+        ("网页回复同步", "在 Edge 登录自己的账号，打开已有的 Dot 私聊。豆龙右键菜单选「设置 → 订阅 Dot 消息」。在 Edge 地址栏输入 edge://extensions/ 并回车，再按气泡提示首次加载随包扩展，授权由你本人确认。"),
         ("只绑定一次", "复制这条私聊的网址和 Edge 扩展卡片上的 ID，粘贴到订阅窗口，再点「配置本机接收」。打开或刷新绑定的私聊，等一条新回复测试。之后不用按快捷键，也不用点「开启当前页同步」。"),
         ("同步什么", "只把这条私聊的新助手回复、可读的图片预览和附件入口同步到本机。不转发你发的话，也不补发历史。如果旅行故事或自拍已发在该私聊，它就和普通回复一样同步。"),
         ("原有 Dot 联动", "ChatGPT 的「电脑和应用」授权不等于豆龙已接通。豆龙输入框直发、旅行任务、手帐提醒、主动搭话、农场和鱼塘行动回执不由网页扩展开通。已配置的旧联动照旧，各项开关独立；截图仍需单独授权。"),
@@ -277,18 +271,16 @@ internal static class DotSubscriptionSetup
         return ok;
     }
 
-    internal sealed record SetupActions(Func<Task<bool>> OpenEdge, Action OpenFolder, Action CopyPath, Action<string, string> Save,
-        Action Disconnect, Func<bool> IsConfigured, Action CopyEdgeAddress);
+    internal sealed record SetupActions(Action OpenFolder, Action CopyPath, Action<string, string> Save,
+        Action Disconnect, Func<bool> IsConfigured);
 
-    private static readonly SetupActions LiveActions = new(() => Task.Run(EdgeExtensionsNavigation.Open), OpenFolder, () =>
+    private static readonly SetupActions LiveActions = new(OpenFolder, () =>
     {
         VerifyPackagedExtension();
         Clipboard.SetText(Extension);
-    }, Save, Disconnect, () => CommunityBubble.Binding.Load() is not null, () => Clipboard.SetText(EdgeExtensionsUrl));
+    }, Save, Disconnect, () => CommunityBubble.Binding.Load() is not null);
 
-    private const string InstallHint = "先点「打开 Edge 扩展页」。要选安装目录时，可以用这里的「复制文件夹位置」。";
-    private const string EdgeHint = "在 Edge 开「开发人员模式」，点「加载解压缩的扩展」，选豆龙扩展文件夹。若没打开对，请点「复制扩展页地址」，粘贴到 Edge 地址栏。装好后把扩展 ID 和 Dot 私聊网址贴回来；网站授权请亲自确认。";
-    private const string EdgeFallbackHint = "Edge 没切到扩展页。点「复制扩展页地址」，粘贴到 Edge 地址栏后回车。";
+    private const string InstallHint = "请在 Edge 地址栏输入 " + EdgeExtensionsUrl + " 后回车。打开「开发人员模式」，点「加载解压缩的扩展」，选豆龙的扩展文件夹；如果提示授权，请亲自确认。";
     private const string FieldsHint = "安装好啦？把 Edge 扩展卡片上的 ID 和你已有的 Dot 私聊网址贴到订阅窗口。没登录的话，先在 Edge 登录。";
     private const string SaveHint = "两项都填好了，点一下「配置本机接收」就完成绑定。";
     private const string OpenHint = "如果还没打开绑定的 Dot 私聊，现在去 Edge 打开它。已打开就不用再点，下一条新回复会自动同步。";
@@ -319,7 +311,7 @@ internal static class DotSubscriptionSetup
         }
         var title = Label("订阅 Dot 消息", 23); title.FontWeight = FontWeights.Bold;
         Label("只把你选中私聊的新回复同步给本机豆龙，不发送聊天消息。");
-        Label("① 在 Edge 安装扩展：开发人员模式 → 加载解压缩的扩展 → 选豆龙扩展文件夹。这个步骤需要你亲自确认 Edge 的 ChatGPT 网页权限。");
+        Label("① 在 Edge 地址栏输入 " + EdgeExtensionsUrl + " 并回车。打开「开发人员模式」，点击「加载解压缩的扩展」，选豆龙扩展文件夹。由你本人确认网页权限。");
         var actions = new WrapPanel { Margin = new Thickness(0, 0, 0, 7) };
         stack.Children.Add(actions);
         Label("② 粘贴该私聊的网址，以及 Edge 扩展卡片上的 ID。");
@@ -359,40 +351,23 @@ internal static class DotSubscriptionSetup
         address.TextChanged += (_, _) => CheckFields();
         extensionId.TextChanged += (_, _) => CheckFields();
 
-        void ActionButton(Panel area, string text, Action click, string? automation = null, Func<Task<bool>>? navigation = null)
+        void ActionButton(Panel area, string text, Action click, string? automation = null)
         {
             var button = new Button { Content = text, Padding = new Thickness(11, 5, 11, 5),
                 Background = new SolidColorBrush(Color.FromRgb(238, 223, 252)), Margin = new Thickness(0, 0, 7, 5) };
             if (automation is not null) System.Windows.Automation.AutomationProperties.SetAutomationId(button, automation);
-            button.Click += async (_, _) =>
+            button.Click += (_, _) =>
             {
-                if (!button.IsEnabled) return;
-                try
-                {
-                    if (navigation is null) { click(); return; }
-                    button.IsEnabled = false;
-                    bool reached = await navigation();
-                    if (!window.IsLoaded || !window.IsVisible) return;
-                    status.Text = reached ? "已切到 Edge 扩展页。" : EdgeFallbackHint;
-                    Hint(reached ? EdgeHint : EdgeFallbackHint);
-                }
+                try { click(); }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception or System.Runtime.InteropServices.ExternalException)
                 {
-                    status.Text = ex is InvalidOperationException ? ex.Message : "操作未完成，请检查浏览器和本机权限。";
-                    if (window.IsVisible) Hint(status.Text);
+                    status.Text = ex is InvalidOperationException ? ex.Message : "操作未完成，请检查本机权限。";
+                    Hint(status.Text);
                 }
-                finally { if (navigation is not null) button.IsEnabled = true; }
             };
             area.Children.Add(button);
         }
 
-        ActionButton(actions, "打开 Edge 扩展页", () => { }, "OpenDotEdgeAddons", steps.OpenEdge);
-        ActionButton(actions, "复制扩展页地址", () =>
-        {
-            steps.CopyEdgeAddress();
-            status.Text = "已复制 Edge 扩展页地址。";
-            Hint("把复制好的 edge://extensions/ 粘贴到 Edge 的地址栏，按回车。不要粘到网页的搜索框里。");
-        }, "CopyDotEdgeAddress");
         ActionButton(actions, "打开扩展文件夹", () =>
         {
             steps.OpenFolder();

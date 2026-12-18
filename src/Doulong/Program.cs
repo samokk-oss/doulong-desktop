@@ -10,7 +10,6 @@ internal static class Program
 	public static void Main(string[] args)
 	{
 		if (args is ["--check-community-integration"]) { Environment.ExitCode = PetWindow.CheckCommunityIntegration(); return; }
-		if (args is ["--verify-edge-extensions-page"]) { Environment.ExitCode = EdgeExtensionsNavigation.Open() ? 0 : 24; return; }
 		if (args is ["--check-dot-subscription-setup"]) { Environment.ExitCode = DotSubscriptionSetup.CheckUi(); return; }
 		if (args is ["--check-desktop-memos"])
 		{
