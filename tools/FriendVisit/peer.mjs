@@ -1,4 +1,4 @@
-import {validInvite,parsePose} from './protocol.mjs';
+import {validInvite,parsePose,parseHostFrame} from './protocol.mjs';
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
 function gather(pc,signal){
  if(signal.aborted)return Promise.reject(Error('stopped'));
@@ -12,7 +12,9 @@ function gather(pc,signal){
  });
 }
 export class VisitRoom extends EventTarget {
- #controller=new AbortController();#peers=new Map();#room='';#token='';#slot=0;#host=false;#started=false;#ice;
+ #controller=new AbortController();#peers=new Map();#room='';#token='';#slot=0;#host=false;#started=false; #ice;#members=[];#poses=new Map();#localSeq=-1;
+ get members(){return this.#members.slice();}
+ get playerId(){return this.#host?0:this.#slot||null;}
  get invite(){return this.#room;}
  get connected(){return [...this.#peers.values()].filter(p=>p.channel?.readyState==='open').length;}
  #emit(type,detail){this.dispatchEvent(new CustomEvent(type,{detail}));}
@@ -23,7 +25,7 @@ export class VisitRoom extends EventTarget {
  }
  async #begin(){
   if(this.#started||this.#controller.signal.aborted)throw Error('session-not-reusable');
-  this.#started=true;const c=await this.#api('/config');if(c.version!==1)throw Error('incompatible-version');this.#ice=c.iceServers;
+  this.#started=true;const c=await this.#api('/config');if(c.version!==2)throw Error('incompatible-version');this.#ice=c.iceServers;
  }
  #new(id){
   const p={pc:new RTCPeerConnection({iceServers:this.#ice}),channel:null,last:-1,lastTime:-Infinity,open:false};
@@ -38,24 +40,78 @@ export class VisitRoom extends EventTarget {
  #wire(id,p,channel){
   if(p.channel||channel.label!=='doulong-visit-v1'){channel.close();return;}
   p.channel=channel;
-  channel.onopen=()=>{p.open=true;this.#emit('peer-open',{id});};
+  channel.onopen=()=>{
+   p.open=true;
+   if(this.#host){
+    this.#publishRoster();
+    for(const [actor,pose] of this.#poses)if(actor!==id&&this.#members.includes(actor))this.#post(p,{v:2,type:'pose',actor,pose});
+   }
+   this.#emit('peer-open',{id});
+  };
   channel.onclose=()=>this.#drop(id);
   channel.onmessage=e=>{
-   const m=parsePose(e.data),now=performance.now();
-   if(!m||m.seq<=p.last||now-p.lastTime<30)return;
-   p.last=m.seq;p.lastTime=now;this.#emit('pose',{id,pose:m});
+   if(this.#host){
+    const m=parsePose(e.data),now=performance.now();
+    if(!p.open||!m||m.seq<=p.last||now-p.lastTime<30)return;
+    p.last=m.seq;p.lastTime=now;this.#poses.set(id,m);
+    this.#broadcast({v:2,type:'pose',actor:id,pose:m},id);
+    this.#emit('pose',{id,pose:m});
+   }else{
+    const frame=parseHostFrame(e.data);
+    if(!frame||!this.#slot)return;
+    if(frame.type==='roster'){
+     if(frame.members.includes(this.#slot))this.#setRoster(frame.members);
+     return;
+    }
+    if(frame.actor===this.#slot||!this.#members.includes(frame.actor))return;
+    if((this.#poses.get(frame.actor)?.seq??-1)>=frame.pose.seq)return;
+    this.#poses.set(frame.actor,frame.pose);this.#emit('pose',{id:frame.actor,pose:frame.pose});
+   }
   };
+ }
+ #post(p,data){
+  if(p.channel?.readyState!=='open')return false;
+  if(p.channel.bufferedAmount>(data.type==='roster'?65536:16384)){
+   if(data.type==='roster')queueMicrotask(()=>p.pc.close());
+   return false;
+  }
+  try{p.channel.send(JSON.stringify(data));return true;}catch{return false;}
+ }
+ #broadcast(data,except){
+  let count=0;for(const [id,p] of this.#peers)if(id!==except&&this.#post(p,data))count++;return count;
+ }
+ #setRoster(next){
+  if(next.length===this.#members.length&&next.every((id,i)=>id===this.#members[i]))return;
+  const previous=this.#members;this.#members=next;
+  this.#emit('roster',{members:next.slice()});
+  for(const id of previous)if(!next.includes(id)){this.#poses.delete(id);this.#emit('member-leave',{id});}
+  for(const id of next)if(!previous.includes(id))this.#emit('member-join',{id});
+ }
+ #publishRoster(){
+  const members=[0,...[...this.#peers].filter(([,p])=>p.open).map(([id])=>id).sort((a,b)=>a-b)];
+  this.#broadcast({v:2,type:'roster',members});
+  this.#setRoster(members);
  }
  #drop(id){
   const p=this.#peers.get(id);if(!p)return;
   this.#peers.delete(id); p.channel?.close();p.pc.close();
-  if(p.open)this.#emit('peer-close',{id});
+  if(p.open){
+   this.#emit('peer-close',{id});
+   if(this.#host&&!this.#controller.signal.aborted)this.#publishRoster();
+   if(!this.#host){
+    this.#setRoster([]);
+    if(!this.#controller.signal.aborted){
+     this.#emit('room-closed',{reason:'host-disconnected'});void this.close();
+    }
+   }
+  }
  }
  async host(){
   try{
    await this.#begin();this.#host=true;
    const {room,token,expires}=await this.#api('/rooms',{});
    this.#room=room;this.#token=token;
+   this.#setRoster([0]);
    void this.#hostPoll(expires);return room;
   }catch(e){await this.close();throw e;}
  }
@@ -112,17 +168,17 @@ export class VisitRoom extends EventTarget {
   }catch(e){await this.close();throw e;}
  }
  sendPose(pose){
-  const m=parsePose(JSON.stringify(pose));if(!m)return 0;const payload=JSON.stringify(m);let count=0;
-  for(const p of this.#peers.values())if(p.channel?.readyState==='open'&&p.channel.bufferedAmount<16384){
-   try{p.channel.send(payload);count++;}catch{}
-  }
-  return count;
+  const m=parsePose(JSON.stringify(pose));if(!m||m.seq<=this.#localSeq||this.#controller.signal.aborted)return 0;
+  this.#localSeq=m.seq;
+  if(!this.#host){const p=this.#peers.get(0);return p&&this.#post(p,m)?1:0;}
+  this.#poses.set(0,m);return this.#broadcast({v:2,type:'pose',actor:0,pose:m});
  }
  async close(){
   if(this.#controller.signal.aborted)return;
   const path=this.#room&&this.#token?'/rooms/'+this.#room+'/leave'+(this.#host?'':'/'+this.#slot):null;
   this.#controller.abort();
   for(const id of this.#peers.keys())this.#drop(id);
+  this.#setRoster([]);
   if(path)try{await fetch(path,{method:'POST',headers:{Authorization:'Bearer '+this.#token},keepalive:true,signal:AbortSignal.timeout(2000)});}catch{}
   this.#token='';
  }

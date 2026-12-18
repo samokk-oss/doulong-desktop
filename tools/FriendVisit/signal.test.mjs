@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createSignalServer} from './server.mjs';
-import {parsePose,validInvite} from './protocol.mjs';
+import {parsePose,validInvite,parseHostFrame} from './protocol.mjs';
 
 test('pose admits only allowlisted game state',()=>{
  const p={v:1,type:'pose',x:220,seq:7,outfit:'wizard',action:'wave'};
@@ -45,4 +45,17 @@ test('invite room is private, four seats, independent guests, expiry',async t=>{
  assert.ok((await req(path+'/peers',undefined,token)).data.peers.some(x=>x.id===g3.id));
  assert.equal((await req(path+'/join',offer)).status,201);
  n+=10001;assert.equal((await req(path+'/peers',undefined,token)).status,404);
+});
+
+test('host envelopes reject spoofable/malformed actor and membership data',()=>{
+ const r={v:2,type:'roster',members:[0,5,6,123]};
+ assert.deepEqual(parseHostFrame(JSON.stringify(r)),{type:'roster',members:r.members});
+ for(const members of [[1,2],[0,0,1],[0,2,1],[0,1,2,3,4],[0,-1],[0,1.5]])assert.equal(parseHostFrame(JSON.stringify({...r,members})),null);
+ const pose={v:1,type:'pose',x:220,seq:7,outfit:'wizard',action:'wave'};
+ const packet={v:2,type:'pose',actor:123,pose};
+ assert.equal(parseHostFrame(JSON.stringify(packet)).actor,123);
+ assert.equal(parseHostFrame(JSON.stringify({...packet,actor:-1})),null);
+ assert.equal(parseHostFrame(JSON.stringify({...packet,pose:{...pose,save:'x'}})),null);
+ assert.equal(parsePose(JSON.stringify(packet)),null);
+ assert.equal(parseHostFrame('x'.repeat(513)),null);
 });

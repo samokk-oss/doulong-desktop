@@ -38,8 +38,8 @@ export function createSignalServer({clock=Date.now,lifetime=600000,stun='',maxRo
   const reply=(status,body)=>{res.writeHead(status,{'content-type':'application/json; charset=utf-8'});res.end(JSON.stringify(body));};
   try{
    const method=req.method, path=new URL(req.url,'http://local').pathname;
-   if(method==='GET'&&path==='/health')return reply(200,{ok:true,version:1});
-   if(method==='GET'&&path==='/config')return reply(200,{version:1,capacity,iceServers:stun?[{urls:stun}]:[]});
+   if(method==='GET'&&path==='/health')return reply(200,{ok:true,version:2});
+   if(method==='GET'&&path==='/config')return reply(200,{version:2,capacity,iceServers:stun?[{urls:stun}]:[]});
    if(method==='GET'&&['/peer.mjs','/protocol.mjs',...(selftest?['/selftest.html','/selftest.mjs']:[])].includes(path)){
     res.writeHead(200,{'content-type':path.endsWith('.html')?'text/html; charset=utf-8':'text/javascript; charset=utf-8'});return res.end(assets.get(path.slice(1)));
    }
