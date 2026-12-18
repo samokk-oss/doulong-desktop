@@ -37,3 +37,28 @@ chrome.storage.session.get('roomDiag').then(x=>renderRoom(x.roomDiag)).catch(()=
 chrome.storage.onChanged.addListener((changes,area)=>{
  if(area==='session'&&changes.roomDiag)renderRoom(changes.roomDiag.newValue);
 });
+const pageLabels={
+ loaded:'这页已经载入监听程序，等待检测。',
+ probing:'正在核对当前页的本机绑定。',
+ watching:'当前私聊正在自动同步。',
+ 'not-dot':'当前标签页不是可识别的 Dot 私聊。',
+ 'layout-missing':'当前页已绑定，但暂时找不到对话区。',
+ 'worker-no-reply':'当前页的监听程序已载入，但扩展后台没有回应。',
+ waiting:'当前页已载入监听程序，等待本机绑定。',
+ rejected:'当前页已载入监听程序，但未通过扩展验证。',
+ failed:'当前页已载入监听程序，但连接检查失败。',
+ busy:'同一条私聊可能正在另一标签页同步。',
+ paused:'当前页的自动同步已暂停。'
+};
+async function showPage(){
+ let label='当前标签页未加载监听。若这是 Dot 私聊，请刷新网页并检查扩展在此网站的访问权限。';
+ try{
+  const [tab]=await chrome.tabs.query({active:true,currentWindow:true});
+  if(Number.isInteger(tab?.id)){
+   const state=await chrome.tabs.sendMessage(tab.id,{type:'panel-health'},{frameId:0});
+   label=pageLabels[state?.phase]||label;
+  }
+ }catch{}
+ document.querySelector('#page').textContent=label;
+}
+showPage();
