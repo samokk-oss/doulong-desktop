@@ -8,6 +8,18 @@ internal static class Program
     [STAThread] private static int Main(string[] args)
     {
         var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
+        if(args.Length==1&&args[0]=="--direct-test")
+        {
+            app.Dispatcher.InvokeAsync(async()=>{
+                try{await DirectTest.Run();app.Shutdown(0);}
+                catch(Exception e){System.IO.File.WriteAllText(System.IO.Path.Combine(AppContext.BaseDirectory,"visit-direct-test-error.txt"),e.ToString());app.Shutdown(42);}
+            });
+            return app.Run();
+        }
+        if(args.Length==0||(args.Length==1&&args[0]=="--direct"))
+        {
+            using var client=new DirectWindow(app);client.Show();return app.Run();
+        }
         if(args.Length==1&&args[0]=="--self-test")return Verify();
         if(args.Length==2&&int.TryParse(args[1],out int port)&&port is >=1024 and <=65535)
         {
