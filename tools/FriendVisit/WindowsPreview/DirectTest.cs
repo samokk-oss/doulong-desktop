@@ -6,6 +6,12 @@ internal static class DirectTest
 {
     internal static async Task Run()
     {
+        IPAddress ip(string s)=>IPAddress.Parse(s);
+        var chosen=DirectLan.Sort([(ip("127.0.0.1"),true,true),(ip("169.254.5.4"),true,true),
+            (ip("192.168.9.2"),true,false),(ip("10.8.0.2"),false,true),(ip("192.168.9.5"),true,true),
+            (ip("::1"),true,true),(ip("192.168.9.5"),true,true)]);
+        if(!chosen.SequenceEqual(new[]{ip("192.168.9.5"),ip("192.168.9.2"),ip("10.8.0.2")})||DirectLan.DefaultPort!=28787)
+            throw new InvalidOperationException("LAN defaults");
         using var limit=new CancellationTokenSource(TimeSpan.FromSeconds(24));var ct=limit.Token;
         using var host=new DirectHost(IPAddress.Loopback,0);
         var invite=host.Invite(IPAddress.Loopback,host.LocalInvite.Port);

@@ -9,6 +9,42 @@ using System.Text.Json;
 
 namespace Doulong.FriendVisit;
 
+internal static class DirectLan
+{
+    internal const int DefaultPort=28787;
+    internal static bool IsUsable(IPAddress ip)
+    {
+        if(ip.AddressFamily!=AddressFamily.InterNetwork)return false;
+        var b=ip.GetAddressBytes();
+        return b[0] is >0 and <224 and not 127 && !(b[0]==169&&b[1]==254);
+    }
+    internal static IPAddress[] Sort(IEnumerable<(IPAddress Ip,bool Physical,bool Gateway)> a)=>a
+        .Where(x=>IsUsable(x.Ip))
+        .OrderByDescending(x=>x.Physical).ThenByDescending(x=>x.Gateway)
+        .ThenBy(x=>x.Ip.ToString(),StringComparer.Ordinal).Select(x=>x.Ip).Distinct().ToArray();
+    internal static IPAddress[] Discover()
+    {
+        var a=new List<(IPAddress,bool,bool)>();
+        try{
+            foreach(var n in System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()){
+                if(n.OperationalStatus!=System.Net.NetworkInformation.OperationalStatus.Up)continue;
+                var type=n.NetworkInterfaceType;
+                if(type is System.Net.NetworkInformation.NetworkInterfaceType.Loopback or System.Net.NetworkInformation.NetworkInterfaceType.Tunnel)continue;
+                try{
+                    var props=n.GetIPProperties();
+                    bool gw=props.GatewayAddresses.Any(g=>IsUsable(g.Address));
+                    bool physical=type is System.Net.NetworkInformation.NetworkInterfaceType.Ethernet or System.Net.NetworkInformation.NetworkInterfaceType.Wireless80211;
+                    var details=n.Description;
+                    if(details.Contains("virtual",StringComparison.OrdinalIgnoreCase)||details.Contains("vpn",StringComparison.OrdinalIgnoreCase)||
+                       details.Contains("TAP",StringComparison.OrdinalIgnoreCase)||details.Contains("Hyper-V",StringComparison.OrdinalIgnoreCase))physical=false;
+                    foreach(var addr in props.UnicastAddresses)a.Add((addr.Address,physical,gw));
+                }catch(System.Net.NetworkInformation.NetworkInformationException){}
+            }
+        }catch(System.Net.NetworkInformation.NetworkInformationException){}
+        return Sort(a);
+    }
+}
+
 internal sealed record DirectInvite(IPAddress Address,int Port,string Key,string Pin)
 {
     public override string ToString()=>$"DL1-{Address}:{Port}-{Key}-{Pin}";

@@ -10,8 +10,8 @@ internal sealed class DirectWindow : IDisposable
     private readonly Window window;
     private readonly TextBlock status=new(){TextWrapping=TextWrapping.Wrap};
     private readonly TextBlock pet=new(){Text="你的豆龙在家"};
-    private readonly TextBox advertised=new(){MaxLength=15};
-    private readonly TextBox port=new(){Text="28787",MaxLength=5};
+    private readonly ComboBox advertised=new(){IsEditable=true,IsTextSearchEnabled=false};
+    private readonly TextBox port=new(){Text=DirectLan.DefaultPort.ToString(System.Globalization.CultureInfo.InvariantCulture),MaxLength=5};
     private readonly TextBox inviteBox=new(){MaxLength=125};
     private readonly ComboBox roster=new();
     private readonly CancellationTokenSource closed=new();
@@ -25,14 +25,24 @@ internal sealed class DirectWindow : IDisposable
     private int seq;
     internal DirectWindow(Application app)
     {
-        window=new Window{Title="豆龙 · 房主直连串门内测",Width=420,Height=600,WindowStartupLocation=WindowStartupLocation.CenterScreen};
+        window=new Window{Title="豆龙 · 房主直连串门内测",Width=420,Height=650,WindowStartupLocation=WindowStartupLocation.CenterScreen};
         var panel=new StackPanel{Margin=new Thickness(16)};
         panel.Children.Add(new TextBlock{Text="不需要托管服务。房主负责开房，好友粘贴完整邀请。",TextWrapping=TextWrapping.Wrap});
-        panel.Children.Add(new TextBlock{Text="房主地址（局域网 IP 或公网 IPv4）"});panel.Children.Add(advertised);
+        panel.Children.Add(new TextBlock{Text="房主地址（自动选本机 IPv4，异地可手改）"});panel.Children.Add(advertised);
+        LoadAddresses();
+        Add(panel,"重新检测本机地址",()=>{if(session is null)LoadAddresses();});
         panel.Children.Add(new TextBlock{Text="TCP 端口（外部与本机端口相同）"});panel.Children.Add(port);
-        create=Add(panel,"开房并监听此端口",()=>_=Open(true));
+        create=Add(panel,"开房",()=>_=Open(true));
         copy=Add(panel,"复制完整邀请",Copy);
         panel.Children.Add(new TextBlock{Text="好友给我的邀请"});panel.Children.Add(inviteBox);
+        Add(panel,"粘贴好友邀请",()=>{
+            if(session is not null)return;
+            try{
+                var text=Clipboard.GetText().Trim();
+                if(!DirectInvite.TryParse(text,out _)){status.Text="剪贴板里没有完整的豆龙邀请。";return;}
+                inviteBox.Text=text;status.Text="已填好邀请，点「加入好友的房间」即可。";
+            }catch(System.Runtime.InteropServices.ExternalException){status.Text="暂时读不到剪贴板，请重试。";}
+        });
         join=Add(panel,"加入好友的房间",()=>_=Open(false));
         panel.Children.Add(status);panel.Children.Add(pet);panel.Children.Add(roster);
         ask=Add(panel,"去选中的玩家桌面串门",()=>{if(roster.SelectedItem is int a)Enqueue(new("request",a));});
@@ -51,6 +61,13 @@ internal sealed class DirectWindow : IDisposable
         b.Click+=(_,_)=>click();p.Children.Add(b);return b;
     }
     internal void Show()=>window.Show();
+    private void LoadAddresses()
+    {
+        var options=DirectLan.Discover();
+        advertised.ItemsSource=options.Select(x=>x.ToString()).ToArray();
+        advertised.SelectedIndex=options.Length>0?0:-1;
+        if(options.Length==0)advertised.Text="";
+    }
     private void Copy()
     {
         if(host is null||!IPAddress.TryParse(advertised.Text.Trim(),out var ip)||!int.TryParse(port.Text,out var n)||
@@ -68,7 +85,7 @@ internal sealed class DirectWindow : IDisposable
             if(!int.TryParse(port.Text,out var n)||n is <1024 or >65535||
                 !IPAddress.TryParse(advertised.Text.Trim(),out var ip)||ip.AddressFamily!=System.Net.Sockets.AddressFamily.InterNetwork||
                 ip.ToString()!=advertised.Text.Trim()||ip.GetAddressBytes()[0] is 0 or >=224)
-            {status.Text="请先填可用的 IPv4 地址和 1024–65535 的端口。";return;}
+            {status.Text="没找到可用的本机地址，或端口不合规。请重新检测，或手动填写。";return;}
             try{host=new DirectHost(IPAddress.Any,n);}
             catch(System.Net.Sockets.SocketException){status.Text="端口无法监听，换一个端口再试。";return;}
             catch(System.Security.Cryptography.CryptographicException){status.Text="无法建立房间加密，请检查 Windows 加密设置。";return;}
