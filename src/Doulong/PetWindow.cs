@@ -24212,6 +24212,9 @@ internal sealed partial class PetWindow : Window
 			menuItem14.Items.Add(new Separator());
 			menuItem14.Items.Add(menuItem15);
 		}
+		var dotSubscription = new System.Windows.Controls.MenuItem { Header = "订阅 Dot 消息" };
+		dotSubscription.Click += (_, _) => DotSubscriptionSetup.Build(this).ShowDialog();
+		Add(menuItem14, dotSubscription);
 		Root(menuItem14, "设置", Tone(236, 226, 248), "M9,2 H13 L14,5 L17,4 L19,7 L17,10 V12 L19,15 L17,18 L14,17 L13,20 H9 L8,17 L5,18 L3,15 L5,12 V10 L3,7 L5,4 L8,5 Z M14,11 A3,3 0 1 1 8,11 A3,3 0 0 1 14,11");
 		static void Add(System.Windows.Controls.MenuItem parent, System.Windows.Controls.MenuItem? item)
 		{

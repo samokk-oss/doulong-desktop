@@ -18,4 +18,26 @@
     <ProjectReference Include="..\modules\WizardV3\WizardV3.csproj" />
     <None Update="Art\**\*;WorkMouse.png;Commute8.png;Doulong-Desktop.ico" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\tools\WebBubbleSync\Host\Host.csproj" ReferenceOutputAssembly="false" />
+    <Content Include="..\tools\WebBubbleSync\edge\**\*" Link="DotSubscription\edge\%(RecursiveDir)%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="CopyDotSubscriptionHost" AfterTargets="Build">
+    <ItemGroup>
+      <DotSubscriptionHostFiles Include="..\tools\WebBubbleSync\Host\bin\$(Configuration)\$(TargetFramework)\$(RuntimeIdentifier)\DoulongCommunityBrowserHost.exe;
+                                         ..\tools\WebBubbleSync\Host\bin\$(Configuration)\$(TargetFramework)\$(RuntimeIdentifier)\DoulongCommunityBrowserHost.dll;
+                                         ..\tools\WebBubbleSync\Host\bin\$(Configuration)\$(TargetFramework)\$(RuntimeIdentifier)\DoulongCommunityBrowserHost.deps.json;
+                                         ..\tools\WebBubbleSync\Host\bin\$(Configuration)\$(TargetFramework)\$(RuntimeIdentifier)\DoulongCommunityBrowserHost.runtimeconfig.json" />
+    </ItemGroup>
+    <Copy SourceFiles="@(DotSubscriptionHostFiles)" DestinationFolder="$(OutDir)DotSubscription\host" SkipUnchangedFiles="true" />
+  </Target>
+  <Target Name="PublishDotSubscriptionHost" AfterTargets="ComputeFilesToPublish" DependsOnTargets="CopyDotSubscriptionHost">
+    <ItemGroup>
+      <ResolvedFileToPublish Include="@(DotSubscriptionHostFiles)">
+        <RelativePath>DotSubscription\host\%(Filename)%(Extension)</RelativePath>
+        <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      </ResolvedFileToPublish>
+    </ItemGroup>
+  </Target>
 </Project>

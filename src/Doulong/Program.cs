@@ -10,6 +10,7 @@ internal static class Program
 	public static void Main(string[] args)
 	{
 		if (args is ["--check-community-integration"]) { Environment.ExitCode = PetWindow.CheckCommunityIntegration(); return; }
+		if (args is ["--check-dot-subscription-setup"]) { Environment.ExitCode = DotSubscriptionSetup.CheckUi(); return; }
 		if (args is ["--check-desktop-memos"])
 		{
 			string temp = Path.Combine(Path.GetTempPath(), "Doulong-DesktopMemo-Test-" + Guid.NewGuid().ToString("N"));
