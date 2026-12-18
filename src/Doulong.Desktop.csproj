@@ -11,6 +11,7 @@
     <Nullable>annotations</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="..\tools\WebBubbleSync\Shared\Wire.cs" Link="CommunityBubble\Wire.cs" />
     <ProjectReference Include="..\modules\Motion\Motion.csproj" />
     <ProjectReference Include="..\modules\Doulong03Visual\Doulong03Visual.csproj" />
     <ProjectReference Include="..\modules\GameEconomy\GameEconomy.csproj" />

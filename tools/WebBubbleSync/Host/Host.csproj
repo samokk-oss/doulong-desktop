@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <AssemblyName>DoulongCommunityBrowserHost</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup><Compile Include="../Shared/Wire.cs" Link="Wire.cs" /></ItemGroup>
+</Project>
