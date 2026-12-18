@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "豆龙桌宠 · 网页回复同步",
-  "version": "0.3.8",
+  "version": "0.3.9",
   "description": "仅同步手动选定的 ChatGPT Dot 私聊的新助手回复到本机豆龙。",
   "permissions": [
     "nativeMessaging",

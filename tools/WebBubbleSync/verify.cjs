@@ -136,5 +136,13 @@ test('watch script does not touch message DOM before its binding is accepted',as
  location.href=roomUrl;auth=true;
  await wake();
  assert.equal(queries,1); // Existing rows establish the initial watermark; no messages are sent.
- assert.ok(posted.every(m=>m.type==='probe'));
+ assert.ok(posted.every(m=>m.type==='probe'||(m.type==='layout'&&m.ready===false)));
+});
+
+test('browser with optional lifecycle and document metadata omitted still needs the exact bound tab token',async()=>{
+ const w=makeWorker(), s={...sender(),documentId:undefined,documentLifecycle:undefined};
+ const r=await w.send(probe(roomUrl),s);
+ assert.equal(r.status,'authorized');
+ assert.equal((await w.send({type:'layout',token:r.token,ready:true},s)).status,'recorded');
+ assert.equal((await w.send({type:'layout',token:'incorrect',ready:true},s)).status,'rejected');
 });

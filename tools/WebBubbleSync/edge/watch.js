@@ -170,7 +170,10 @@ async function detect(){
   if(location.href!==current)return;
   if(r?.status==='authorized'&&typeof r.token==='string'){
    grant=r.token;
-   if(controller?.token!==r.token){controller?.stop();begin(r.token,current);}
+   if(controller?.token!==r.token){
+    controller?.stop();begin(r.token,current);
+    chrome.runtime.sendMessage({type:'layout',token:r.token,ready:!!controller}).catch(()=>{});
+   }
    nextProbe=Date.now()+(controller?12000:1000);
   }else{controller?.stop();nextProbe=Date.now()+4000;}
  }catch{controller?.stop();nextProbe=Date.now()+4000;}
