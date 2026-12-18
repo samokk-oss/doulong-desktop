@@ -36,3 +36,10 @@ Windows / .NET 10 SDK：
     .\WindowsPreview\bin\Release\net10.0-windows\DesktopPreview.exe --connect-port 8787
 
 打开两个预览，一个建房、一个填码；可用来验证真实的邀请、桌面木牌和来访窗口。WebView2 使用独立临时资料目录，不使用日常 Edge 登录、Dot 或其他浏览器数据。终端模式仅允许回环地址；不能把这套回环测试当成已开放异地服务。
+
+## 异地邀请内测部署约束
+
+- 用独立的 HTTPS 域名，例如 visit.example.invalid。在部署机上让 HTTPS 反向代理转到同机 127.0.0.1:8787，透传公开 Host；不要把 Node 端口直接暴露公网。
+- 服务进程需显式配置 DOULONG_PUBLIC_ORIGIN=https://对应域名 和 DOULONG_STUN=stun:已选服务，且不要启用 DOULONG_SELFTEST。访问 /health 验证 HTTPS 路由。代理应按真实来源限速，避免记录邀请码、请求体和鉴权头。当前是邀请内测，不开公开匹配。
+- Windows 客户端用 --connect-https https://对应域名，仅接受 HTTPS 根地址；仍不访问或共享游戏存档、日常 Edge 账号与桌面画面。当前没有 TURN，部分网络无法直连，失败需明确提示。
+- 上线验收：两台不同网络的 Windows 客户端，用同一个邀请码连接；验证接待方同意前无角色，出门后两边分别有木牌和访客，动作同步，双方任一方可以结束，断线自动回家。随后各测一台受限网络，记录失败并据测试结果决定能否扩大公开范围。

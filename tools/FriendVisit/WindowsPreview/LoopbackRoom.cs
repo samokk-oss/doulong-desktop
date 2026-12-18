@@ -27,9 +27,10 @@ internal sealed class LoopbackRoom : IDisposable
     internal VisitSnapshot? Visit {get;private set;}
     internal string? Error {get;private set;}
 
-    internal LoopbackRoom(int port,bool test)
+    internal LoopbackRoom(int port,bool test) : this(new Uri($"http://127.0.0.1:{port}"),test) { }
+    internal LoopbackRoom(Uri server,bool test)
     {
-        source=new Uri($"http://127.0.0.1:{port}/desktop.html");
+        source=new Uri(server,"/desktop.html");
         HostWindow=new Window{Title="豆龙 · 桌面串门联机预览", Width=340,Height=435,ShowInTaskbar=!test,
             ShowActivated=!test,WindowStartupLocation=test?WindowStartupLocation.Manual:WindowStartupLocation.CenterScreen};
         if(test){HostWindow.Left=-15000;HostWindow.Top=-15000;}

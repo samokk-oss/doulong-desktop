@@ -22,14 +22,21 @@ async function json(req){
  let value;try{value=JSON.parse(Buffer.concat(chunks));}catch{throw fail(400,'invalid-json');}
  if(!value||typeof value!=='object'||Array.isArray(value))throw fail(400,'invalid-json');return value;
 }
-export function createSignalServer({clock=Date.now,lifetime=600000,stun='',maxRooms=100,selftest=false}={}) {
+export function createSignalServer({clock=Date.now,lifetime=600000,stun='',maxRooms=100,selftest=false,publicOrigin=''}={}) {
  if(!validIce(stun))throw new TypeError('Expected one explicit STUN URL, or empty.');
+ let publicUrl=null;
+ if(publicOrigin){
+  const u=new URL(publicOrigin);
+  if(u.protocol!=='https:'||u.origin!==publicOrigin||u.username||u.password||u.hostname==='localhost'||u.hostname==='127.0.0.1'||selftest||!stun)
+   throw TypeError('Public beta requires one HTTPS origin, explicit STUN, and no self-test route.');
+  publicUrl=u;
+ }
  const rooms=new Map(),rl=new Map();
  const matches=(req,want)=>{
   const v=req.headers.authorization;
   return !!want&&typeof v==='string'&&/^Bearer [A-Za-z0-9_-]{32}$/.test(v)&&timingSafeEqual(digest(v.slice(7)),want);
  };
- const originAllowed=(req,writes)=>!req.headers.origin ? !writes : ['http://','https://'].some(u=>req.headers.origin===u+req.headers.host);
+ const originAllowed=(req,writes)=>!req.headers.origin ? !writes : publicUrl ? req.headers.origin===publicUrl.origin : ['http://','https://'].some(u=>req.headers.origin===u+req.headers.host);
  const server=http.createServer(async(req,res)=>{
   res.setHeader('Cache-Control','no-store');
   res.setHeader('X-Content-Type-Options','nosniff');
@@ -37,6 +44,7 @@ export function createSignalServer({clock=Date.now,lifetime=600000,stun='',maxRo
   res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'");
   const reply=(status,body)=>{res.writeHead(status,{'content-type':'application/json; charset=utf-8'});res.end(JSON.stringify(body));};
   try{
+   if(publicUrl&&req.headers.host!==publicUrl.host)throw fail(400,'unexpected-host');
    const method=req.method, path=new URL(req.url,'http://local').pathname;
    if(method==='GET'&&path==='/health')return reply(200,{ok:true,version:3});
    if(method==='GET'&&path==='/config')return reply(200,{version:3,capacity,iceServers:stun?[{urls:stun}]:[]});
@@ -97,6 +105,6 @@ export function createSignalServer({clock=Date.now,lifetime=600000,stun='',maxRo
 }
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
  const port=Number(process.env.PORT??8787);
- const server=createSignalServer({stun:process.env.DOULONG_STUN??'',selftest:process.env.DOULONG_SELFTEST==='1'});
+ const server=createSignalServer({stun:process.env.DOULONG_STUN??'',selftest:process.env.DOULONG_SELFTEST==='1',publicOrigin:process.env.DOULONG_PUBLIC_ORIGIN??''});
  server.listen(port,'127.0.0.1',()=>console.log('Doulong signaling ready: '+server.address().port));
 }

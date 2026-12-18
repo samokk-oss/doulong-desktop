@@ -18,6 +18,11 @@ internal static class Program
                 room.HostWindow.Closed+=(_,_)=>app.Shutdown();room.HostWindow.Show();return app.Run();
             }
         }
+        if(args.Length==2&&args[0]=="--connect-https"&&ParsePublic(args[1]) is Uri server)
+        {
+            using var room=new LoopbackRoom(server,false);
+            room.HostWindow.Closed+=(_,_)=>app.Shutdown();room.HostWindow.Show();return app.Run();
+        }
         if(args.Length!=1||args[0]!="--preview")return 2;
         var pane=new Window{Title="豆龙 · 桌面串门预览",Width=345,Height=320,WindowStartupLocation=WindowStartupLocation.CenterScreen};
         var content=new StackPanel{Margin=new Thickness(18)};
@@ -91,6 +96,13 @@ internal static class Program
         }
     }
 
+    private static Uri? ParsePublic(string input)
+    {
+        if(input.Length>255||!Uri.TryCreate(input,UriKind.Absolute,out var uri)||
+            uri.Scheme!=Uri.UriSchemeHttps||uri.AbsolutePath!="/"||uri.Query.Length!=0||
+            uri.Fragment.Length!=0||uri.IsLoopback||uri.UserInfo.Length!=0||uri.HostNameType!=UriHostNameType.Dns)return null;
+        return uri;
+    }
     private static int Verify()
     {
         var changes=new List<bool>();

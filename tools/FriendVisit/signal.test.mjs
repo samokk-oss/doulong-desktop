@@ -87,3 +87,25 @@ test('desk visit requires recipient agreement and clears on return, expiry or di
  assert.equal(parseVisitState(JSON.stringify({v:2,type:'visit-state',visit:{id,phase:'hosting',peer:0}})).visit.phase,'hosting');
  assert.equal(parseVisitState(JSON.stringify({v:2,type:'visit-state',visit:{id,phase:'hosting',peer:0,screen:'no'}})),null);
 });
+test('public signal mode requires exact host and origin; hides test tools',async t=>{
+ assert.throws(()=>createSignalServer({publicOrigin:'http://example.invalid',stun:'stun:stun.example.invalid'}));
+ assert.throws(()=>createSignalServer({publicOrigin:'https://example.invalid'}));
+ assert.throws(()=>createSignalServer({publicOrigin:'https://example.invalid',stun:'stun:stun.example.invalid',selftest:true}));
+ const s=createSignalServer({publicOrigin:'https://visit.example.invalid',stun:'stun:stun.example.invalid'});
+ await new Promise(r=>s.listen(0,'127.0.0.1',r));
+ t.after(()=>new Promise(r=>s.close(r)));
+ const here='http://127.0.0.1:'+s.address().port;
+ assert.equal((await fetch(here+'/health')).status,400);
+ const {request}=await import('node:http');
+ const call=(path,headers,method='GET')=>new Promise((resolve,reject)=>{
+   const req=request(here+path,{method,headers},res=>{res.resume();resolve(res.statusCode);});
+   req.on('error',reject);req.end(method==='POST'?'{}':undefined);
+ });
+ const host={Host:'visit.example.invalid'};
+ assert.equal(await call('/health',host),200);
+ assert.equal(await call('/selftest.html',host),404);
+ const headers={...host,'content-type':'application/json',origin:'https://unexpected.invalid'};
+ assert.equal(await call('/rooms',headers,'POST'),403);
+ headers.origin='https://visit.example.invalid';
+ assert.equal(await call('/rooms',headers,'POST'),201);
+});
