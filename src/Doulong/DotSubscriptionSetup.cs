@@ -157,20 +157,67 @@ internal static class DotSubscriptionSetup
             ValidExtensionId(new string('q', 32)) || !ValidExtensionId(new string('a', 32))) return 10;
         foreach (string file in new[] { Host, Path.Combine(Extension, "manifest.json"), Path.Combine(Extension, "watch.js") })
             if (!File.Exists(file)) return 11;
-        var window = Build();
+        int edge = 0, folder = 0, copy = 0, saves = 0, removals = 0;
+        bool configured = false;
+        var hints = new System.Collections.Generic.List<string?>();
+        string fakeId = new('a', 32);
+        string fakeAddress = "https://chatgpt.com/dots/" + room;
+        var mock = new SetupActions(() => edge++, () => folder++, () => copy++, (url, id) =>
+        {
+            if (url != fakeAddress || id != fakeId) throw new InvalidOperationException("invalid fixture");
+            saves++;
+            configured = true;
+        }, () => { removals++; configured = false; }, () => configured);
+        var window = Build(bubble: hints.Add, workflow: mock);
         window.ShowActivated = false;
         window.Show();
+        window.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.Loaded);
         window.UpdateLayout();
-        var ids = ((StackPanel)((ScrollViewer)window.Content).Content).Children.OfType<Panel>()
-            .SelectMany(panel => panel.Children.OfType<Button>())
-            .Select(System.Windows.Automation.AutomationProperties.GetAutomationId).ToArray();
-        bool correct = new[] { "OpenDotEdgeAddons", "OpenBundledDotExtension", "RegisterDotReceiver", "UnregisterDotReceiver" }.All(ids.Contains);
+        var items = ((StackPanel)((ScrollViewer)window.Content).Content).Children;
+        var buttons = items.OfType<Panel>().SelectMany(x => x.Children.OfType<Button>())
+            .ToDictionary(System.Windows.Automation.AutomationProperties.GetAutomationId);
+        var fields = items.OfType<TextBox>().ToArray();
+        bool correct = new[] { "OpenDotEdgeAddons", "OpenBundledDotExtension", "CopyDotExtensionPath",
+            "RegisterDotReceiver", "UnregisterDotReceiver" }.All(buttons.ContainsKey) && fields.Length == 2;
+        if (!correct || hints.LastOrDefault() != InstallHint) { window.Close(); return 12; }
+        void Click(string id) => buttons[id].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Click("OpenDotEdgeAddons"); Click("OpenBundledDotExtension"); Click("CopyDotExtensionPath");
+        if (edge != 1 || folder != 1 || copy != 1 || !hints.Contains(EdgeHint)
+            || !hints[^1]!.Contains("选择文件夹")) { window.Close(); return 13; }
+        Click("RegisterDotReceiver");
+        if (configured || hints[^1] != "invalid fixture") { window.Close(); return 14; }
+        fields[0].Text = fakeAddress;
+        if (!hints[^1]!.Contains("第二格")) { window.Close(); return 15; }
+        fields[1].Text = fakeId;
+        if (hints[^1] != SaveHint) { window.Close(); return 16; }
+        Click("RegisterDotReceiver");
+        if (saves != 1 || hints[^1] != OpenHint || !configured) { window.Close(); return 17; }
+        Click("UnregisterDotReceiver");
+        if (removals != 1 || hints[^1] != RemoveHint || configured) { window.Close(); return 18; }
+        bool rendered = PetWindow.CheckDotSubscriptionHintBubble();
         window.Close();
-        return correct ? 0 : 12;
+        return hints[^1] is not null ? 19 : rendered ? 0 : 20;
     }
 
-    internal static Window Build(Window? owner = null)
+    internal sealed record SetupActions(Action OpenEdge, Action OpenFolder, Action CopyPath, Action<string, string> Save,
+        Action Disconnect, Func<bool> IsConfigured);
+
+    private static readonly SetupActions LiveActions = new(OpenEdgeExtensions, OpenFolder, () =>
     {
+        if (!Directory.Exists(Extension)) throw new InvalidOperationException("找不到随包的扩展目录。");
+        Clipboard.SetText(Extension);
+    }, Save, Disconnect, () => CommunityBubble.Binding.Load() is not null);
+
+    private const string InstallHint = "先点「打开 Edge 扩展页」。要选安装目录时，可以用这里的「复制文件夹位置」。";
+    private const string EdgeHint = "在 Edge 开「开发人员模式」，点「加载解压缩的扩展」，选豆龙扩展文件夹。若 Edge 要求网站授权，请亲自确认。装好后把扩展 ID 和 Dot 私聊网址贴回来。";
+    private const string FieldsHint = "安装好啦？把 Edge 扩展卡片上的 ID 和你已有的 Dot 私聊网址贴到订阅窗口。没登录的话，先在 Edge 登录。";
+    private const string SaveHint = "两项都填好了，点一下「配置本机接收」就完成绑定。";
+    private const string OpenHint = "如果还没打开绑定的 Dot 私聊，现在去 Edge 打开它。已打开就不用再点，下一条新回复会自动同步。";
+    private const string RemoveHint = "本机订阅已解除。若要卸载扩展，在 Edge 扩展页找到豆龙扩展，点「移除」。";
+
+    internal static Window Build(Window? owner = null, Action<string?>? bubble = null, SetupActions? workflow = null)
+    {
+        var steps = workflow ?? LiveActions;
         var window = new Window
         {
             Title = "订阅 Dot 消息", Width = 465, MaxHeight = SystemParameters.WorkArea.Height - 38,
@@ -206,8 +253,32 @@ internal static class DotSubscriptionSetup
         var controls = new WrapPanel { Margin = new Thickness(0, 0, 0, 7) };
         stack.Children.Add(controls);
         Label("③ 在 Edge 打开绑定的 Dot 私聊，就会自动同步新回复，不用按快捷键或点扩展。");
-        var status = Label(CommunityBubble.Binding.Load() is null ? "未配置本机接收端。" : "已有本机配置。打开绑定的私聊即可等待新回复。");
+        var status = Label(!steps.IsConfigured() ? "未配置本机接收端。" : "已有本机配置。打开绑定的私聊即可等待新回复。");
         System.Windows.Automation.AutomationProperties.SetLiveSetting(status, System.Windows.Automation.AutomationLiveSetting.Polite);
+
+        string? currentHint = null;
+        void Hint(string? message)
+        {
+            if (message == currentHint) return;
+            currentHint = message;
+            bubble?.Invoke(message);
+        }
+        window.Loaded += (_, _) => Hint(steps.IsConfigured() ? OpenHint : InstallHint);
+        window.Closed += (_, _) => Hint(null);
+
+        void CheckFields()
+        {
+            if (ParseRoom(address.Text) is not null && ValidExtensionId(extensionId.Text))
+                Hint(SaveHint);
+            else if (address.Text.Length > 0 && extensionId.Text.Length == 0 && ParseRoom(address.Text) is not null)
+                Hint("网址填好了。再复制 Edge 扩展卡片上的 ID，贴到第二格。");
+            else if (extensionId.Text.Length > 0 && address.Text.Length == 0 && ValidExtensionId(extensionId.Text))
+                Hint("扩展 ID 填好了。还差一个：复制你的 Dot 私聊网址，贴到第一格。");
+            else if (currentHint == SaveHint)
+                Hint(FieldsHint);
+        }
+        address.TextChanged += (_, _) => CheckFields();
+        extensionId.TextChanged += (_, _) => CheckFields();
 
         void ActionButton(Panel area, string text, Action click, string? automation = null)
         {
@@ -220,28 +291,35 @@ internal static class DotSubscriptionSetup
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception or System.Runtime.InteropServices.ExternalException)
                 {
                     status.Text = ex is InvalidOperationException ? ex.Message : "操作未完成，请检查浏览器和本机权限。";
+                    Hint(status.Text);
                 }
             };
             area.Children.Add(button);
         }
 
-        ActionButton(actions, "打开 Edge 扩展页", OpenEdgeExtensions, "OpenDotEdgeAddons");
-        ActionButton(actions, "打开扩展文件夹", OpenFolder, "OpenBundledDotExtension");
+        ActionButton(actions, "打开 Edge 扩展页", () => { steps.OpenEdge(); Hint(EdgeHint); }, "OpenDotEdgeAddons");
+        ActionButton(actions, "打开扩展文件夹", () =>
+        {
+            steps.OpenFolder();
+            Hint("这个就是豆龙扩展文件夹。在 Edge 点「加载解压缩的扩展」，选它；出现权限确认时请亲自点允许。");
+        }, "OpenBundledDotExtension");
         ActionButton(actions, "复制文件夹位置", () =>
         {
-            if (!Directory.Exists(Extension)) throw new InvalidOperationException("找不到随包的扩展目录。");
-            Clipboard.SetText(Extension);
+            steps.CopyPath();
             status.Text = "已复制扩展目录。";
-        });
+            Hint("位置复制好啦。在 Edge 点「加载解压缩的扩展」，把它粘贴到文件夹选择器的地址栏，再点「选择文件夹」。");
+        }, "CopyDotExtensionPath");
         ActionButton(controls, "配置本机接收", () =>
         {
-            Save(address.Text, extensionId.Text);
+            steps.Save(address.Text, extensionId.Text);
             status.Text = "本机接收已配置。打开绑定的私聊即可，收到一条新回复后才算连通。";
+            Hint(OpenHint);
         }, "RegisterDotReceiver");
         ActionButton(controls, "解除本机配置", () =>
         {
-            Disconnect();
+            steps.Disconnect();
             status.Text = "本机接收已关闭。若想卸载扩展，可以在 Edge 里移除。";
+            Hint(RemoveHint);
         }, "UnregisterDotReceiver");
         return window;
     }

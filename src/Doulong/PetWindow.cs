@@ -1169,6 +1169,8 @@ internal sealed partial class PetWindow : Window
 	private Window? _chatPanel;
 
 	private Window? _bubble;
+	private Window? _dotSubscriptionWindow;
+	private Border? _dotSubscriptionHint;
 
 	private readonly ChatSubmitGate _submitGate = new ChatSubmitGate();
 
@@ -12771,7 +12773,7 @@ internal sealed partial class PetWindow : Window
 		return tool;
 	}
 
-	private (Border Card, System.Windows.Controls.Button Close) ComposePetReplyCard(string value, BitmapSource? picture)
+	private (Border Card, System.Windows.Controls.Button Close) ComposePetReplyCard(string value, BitmapSource? picture, string title = "豆龙的回复")
 	{
 		StackPanel stackPanel = new StackPanel
 		{
@@ -12784,7 +12786,7 @@ internal sealed partial class PetWindow : Window
 		TextOptions.SetTextFormattingMode(stackPanel, TextFormattingMode.Display);
 		TextOptions.SetTextRenderingMode(stackPanel, TextRenderingMode.Grayscale);
 		System.Windows.Media.FontFamily fontFamily = new System.Windows.Media.FontFamily("Microsoft YaHei UI");
-		Grid grid = TitleRow("豆龙的回复", "", button);
+		Grid grid = TitleRow(title, "", button);
 		foreach (UIElement child in grid.Children)
 		{
 			if (!(child is StackPanel stackPanel2))
@@ -22836,6 +22838,11 @@ internal sealed partial class PetWindow : Window
 		{
 			return false;
 		}
+		if (ReferenceEquals(card, _dotSubscriptionHint))
+		{
+			DismissVisibleReply(card);
+			return true;
+		}
 		if (!_replyStore.TryWrite(_visibleReplies[num].Entry, out string error))
 		{
 			if (!_archiveErrors.TryGetValue(card, out TextBlock value) && card.Child is StackPanel stackPanel)
@@ -22865,6 +22872,7 @@ internal sealed partial class PetWindow : Window
 
 	private void DismissVisibleReply(Border card)
 	{
+		if (ReferenceEquals(card, _dotSubscriptionHint)) _dotSubscriptionHint = null;
 		int num = _visibleReplies.FindIndex(((Border Card, ReplyInboxEntry Entry) item) => item.Card == card);
 		if (num >= 0)
 		{
@@ -23177,12 +23185,12 @@ internal sealed partial class PetWindow : Window
 		}
 	}
 
-	private void AppendPersistentBubble(string value, BitmapSource? image = null, string? actionLabel = null, Func<bool>? action = null)
+	private void AppendPersistentBubble(string value, BitmapSource? image = null, string? actionLabel = null, Func<bool>? action = null, bool setupHint = false)
 	{
-		if (QueueGameNoticeIfQuiet(delegate
+		if ((!setupHint && QueueGameNoticeIfQuiet(delegate
 		{
 			AppendPersistentBubble(value, image, actionLabel, action);
-		}) || (string.IsNullOrWhiteSpace(value) && image == null))
+		})) || (string.IsNullOrWhiteSpace(value) && image == null))
 		{
 			return;
 		}
@@ -23285,7 +23293,8 @@ internal sealed partial class PetWindow : Window
 			};
 		}
 		ReplyInboxEntry item = new ReplyInboxEntry(value, image, DateTimeOffset.Now);
-		var (card, button) = ComposePetReplyCard(value, image);
+		var (card, button) = ComposePetReplyCard(value, image, setupHint ? "豆龙的小提示" : "豆龙的回复");
+		if (setupHint) _dotSubscriptionHint = card;
 		_visibleReplies.Add((card, item));
 		if (card.Child is StackPanel stackPanel2 && stackPanel2.Children[0] is Grid title)
 		{
@@ -23295,8 +23304,8 @@ internal sealed partial class PetWindow : Window
 				WireReplyDrag(title, button, bubble, _bubbleDrag, QueueBubblePosition);
 			}
 		}
-		AutomationProperties.SetName(button, "收起这条回复到收件夹");
-		button.ToolTip = "收起到收件夹";
+		AutomationProperties.SetName(button, setupHint ? "关闭订阅提示" : "收起这条回复到收件夹");
+		button.ToolTip = setupHint ? "关闭订阅提示" : "收起到收件夹";
 		button.Click += delegate
 		{
 			ArchiveVisibleReply(card);
@@ -23350,7 +23359,7 @@ internal sealed partial class PetWindow : Window
 			_bubble.Show();
 		}
 		QueueBubblePosition();
-		if (image == null)
+		if (!setupHint && image == null)
 		{
 			CheckMirrorReceipt(value, card);
 		}
@@ -24213,7 +24222,7 @@ internal sealed partial class PetWindow : Window
 			menuItem14.Items.Add(menuItem15);
 		}
 		var dotSubscription = new System.Windows.Controls.MenuItem { Header = "订阅 Dot 消息" };
-		dotSubscription.Click += (_, _) => DotSubscriptionSetup.Build(this).ShowDialog();
+		dotSubscription.Click += (_, _) => OpenDotSubscriptionGuide();
 		Add(menuItem14, dotSubscription);
 		Root(menuItem14, "设置", Tone(236, 226, 248), "M9,2 H13 L14,5 L17,4 L19,7 L17,10 V12 L19,15 L17,18 L14,17 L13,20 H9 L8,17 L5,18 L3,15 L5,12 V10 L3,7 L5,4 L8,5 Z M14,11 A3,3 0 1 1 8,11 A3,3 0 0 1 14,11");
 		static void Add(System.Windows.Controls.MenuItem parent, System.Windows.Controls.MenuItem? item)
@@ -25282,7 +25291,7 @@ internal sealed partial class PetWindow : Window
 			Update();
 		};
 		DesktopMemoPanel.Attach(this, MemoFile, OpenNotebook);
-		CommunityBrowserBubble.Attach(this, AppendPersistentBubble, () => NestActive, BeginReplyThinking, EndReplyThinking);
+		CommunityBrowserBubble.Attach(this, (value, image, label, action) => AppendPersistentBubble(value, image, label, action), () => NestActive, BeginReplyThinking, EndReplyThinking);
 	}
 
 	private bool StartDrag(int initialX)
@@ -28257,6 +28266,54 @@ internal sealed partial class PetWindow : Window
 		scrollViewer.MaxHeight = Math.Min(scrollViewer.MaxHeight, limit);
 		AutomationProperties.SetName(scrollViewer, accessName);
 		return scrollViewer;
+	}
+
+	internal static bool CheckDotSubscriptionHintBubble()
+	{
+		var pet = new PetWindow(shopSmoke: true)
+		{
+			Width = 80, Height = 80, Left = -9000, Top = -9000, ShowInTaskbar = false,
+			ShowActivated = false, WindowStartupLocation = WindowStartupLocation.Manual
+		};
+		var pixel = BitmapSource.Create(1, 1, 96, 96, PixelFormats.Pbgra32, null, new byte[4], 4);
+		pet._strips["idle"] = new[] { new Frame(pixel, 1, 1) };
+		pet.Show();
+		try
+		{
+			pet.ShowDotSubscriptionHint("订阅步骤一（测试）");
+			if (pet._bubble is not { IsVisible: true } || pet._visibleReplies.Count != 1
+				|| pet._dotSubscriptionHint is not { } first) return false;
+			pet.ShowDotSubscriptionHint("订阅步骤二（测试）");
+			if (pet._visibleReplies.Count != 1 || pet._dotSubscriptionHint is not { } second
+				|| ReferenceEquals(first, second) || !pet.ArchiveVisibleReply(second, refresh: false)
+				|| pet._dotSubscriptionHint is not null || pet._visibleReplies.Count != 0) return false;
+			pet.ShowDotSubscriptionHint("订阅步骤三（测试）");
+			pet.ShowDotSubscriptionHint(null);
+			return pet._dotSubscriptionHint is null && pet._visibleReplies.Count == 0 && pet._bubble is null;
+		}
+		finally { pet.Close(); }
+	}
+
+	private void ShowDotSubscriptionHint(string? message)
+	{
+		Border? previous = _dotSubscriptionHint;
+		if (!string.IsNullOrWhiteSpace(message))
+			AppendPersistentBubble(message, setupHint: true);
+		if (previous is not null) DismissVisibleReply(previous);
+	}
+
+	private void OpenDotSubscriptionGuide()
+	{
+		if (_dotSubscriptionWindow is { } existing)
+		{
+			if (existing.WindowState == WindowState.Minimized) existing.WindowState = WindowState.Normal;
+			existing.Activate();
+			return;
+		}
+		var guide = DotSubscriptionSetup.Build(this, ShowDotSubscriptionHint);
+		_dotSubscriptionWindow = guide;
+		guide.Closed += (_, _) => _dotSubscriptionWindow = null;
+		guide.Show();
 	}
 
 	private void ShowLocalDotPilotBubble(string message)
