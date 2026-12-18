@@ -50,3 +50,25 @@ test('no permanent website access, no website status overlay',()=>{
  assert.ok(!watcher.includes('2147483647'));
  assert.ok(!background.includes('fetch('));
 });
+
+test('only the actual status bubble can drive the browser animation',()=>{
+ const start=watcher.indexOf('function readingState()');
+ const finish=watcher.indexOf('let controller;',start);
+ const root='.conversation-viewport .messages-scroll .message-list';
+ const scope=':scope > .typing-indicator[role="status"]';
+ const box=(w,h,isHidden=false,visibility='visible')=>({closest:()=>isHidden,getBoundingClientRect:()=>({width:w,height:h}),visibility});
+ const run=(nodes,roots=1)=>{
+  const list={querySelectorAll:s=>{assert.equal(s,scope);return nodes;}};
+  const document={querySelectorAll:s=>{assert.equal(s,root);return Array(roots).fill(list);}};
+  return runInNewContext(watcher.slice(start,finish)+';readingState()',{document,getComputedStyle:el=>({display:'block',visibility:el.visibility})});
+ };
+ assert.equal(run([box(78,37)]),true);
+ for(const markers of [[],[box(0,37)],[box(78,0)],[box(78,37,true)],[box(78,37,false,'hidden')],[box(78,37),box(78,37)]])
+  assert.equal(run(markers),false);
+ assert.equal(run([box(78,37)],2),false);
+});
+test('paths from message attachments are never fetched by the browser bridge',()=>{
+ assert.ok(!watcher.includes('fetch('));
+ assert.ok(!watcher.includes('chrome.downloads'));
+ assert.ok(watcher.includes("toDataURL('image/png')"));
+});

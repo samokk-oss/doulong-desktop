@@ -25330,7 +25330,7 @@ internal sealed partial class PetWindow : Window
 			Update();
 		};
 		DesktopMemoPanel.Attach(this, MemoFile, OpenNotebook);
-		CommunityBrowserBubble.Attach(this, value => AppendPersistentBubble(value));
+		CommunityBrowserBubble.Attach(this, AppendPersistentBubble, () => NestActive, BeginReplyThinking, EndReplyThinking);
 	}
 
 	private bool StartDrag(int initialX)
