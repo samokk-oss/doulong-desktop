@@ -28302,7 +28302,7 @@ internal sealed partial class PetWindow : Window
 		if (previous is not null) DismissVisibleReply(previous);
 	}
 
-	private void OpenDotSubscriptionGuide()
+	internal void OpenDotSubscriptionGuide()
 	{
 		if (_dotSubscriptionWindow is { } existing)
 		{

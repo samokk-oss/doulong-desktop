@@ -261,11 +261,14 @@ internal static class Program
 		}
 		Application application = new Application();
 		application.ShutdownMode = ShutdownMode.OnMainWindowClose;
-		application.Run(new PetWindow
+		var pet = new PetWindow
 		{
 			StartWithManualGlance = (args.Length == 1 && args[0] == "--test-creative-glance"),
 			TestNotebookDelivery = (args.Length == 1 && args[0] == "--test-notebook-delivery"),
 			StartFarmProbe = (args.Length == 1 && args[0] == "--test-farm-visit")
-		});
+		};
+		if (args is ["--open-dot-subscription"])
+			application.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, new Action(pet.OpenDotSubscriptionGuide));
+		application.Run(pet);
 	}
 }
