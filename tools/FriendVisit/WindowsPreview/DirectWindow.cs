@@ -14,10 +14,12 @@ internal sealed class DirectWindow : IDisposable
 {
     private readonly Window window;
     private readonly TextBlock status=new(){TextWrapping=TextWrapping.Wrap};
-    private readonly ComboBox advertised=new(){IsEditable=true,IsTextSearchEnabled=false};
+    private readonly TextBox advertised=new(){MaxLength=15};
     private readonly TextBox port=new(){Text=DirectLan.DefaultPort.ToString(System.Globalization.CultureInfo.InvariantCulture),MaxLength=5};
     private readonly TextBox inviteBox=new(){MaxLength=125};
-    private readonly ComboBox roster=new();
+    private int movementX=650;
+    private IPAddress[] addresses=[];
+    private int addressIndex;
     private readonly CancellationTokenSource closed=new();
     private CancellationTokenSource? session;
     private DirectHost? host;
@@ -26,8 +28,9 @@ internal sealed class DirectWindow : IDisposable
     private static readonly System.Windows.Media.Brush Ink=Color("#522F70"), Soft=Color("#F4E6FA");
     private readonly StackPanel home=new(), guest=new(), room=new(), consent=new(), movement=new(), peersPanel=new();
     private readonly TextBlock roomNote=new(){TextWrapping=TextWrapping.Wrap};
-    private readonly Expander advanced=new(){Header="异地连接设置",IsExpanded=false,Margin=new Thickness(0,13,0,0)};
-    private readonly Button create,enterJoin,join,copy,leave,ask,accept,decline;
+    private readonly StackPanel advanced=new(){Visibility=Visibility.Collapsed,Margin=new Thickness(2,4,2,1)};
+    private readonly Button create,enterJoin,join,copy,leave,accept,decline;
+    private Button settings=null!;
     private bool joining;
     private DirectCommand? pose;
     private DirectState? state;
@@ -37,28 +40,50 @@ internal sealed class DirectWindow : IDisposable
     internal DirectWindow(Application app,Action<bool>? onAway=null,Func<Rect>? area=null,Func<double>? anchor=null,Func<bool>? canVisit=null,Action? onClose=null)
     {
         this.canVisit=canVisit;
-        window=new Window{Title="豆龙 · 好友串门",Width=340,MinHeight=165,SizeToContent=SizeToContent.Height,ResizeMode=ResizeMode.NoResize,
-            MaxHeight=SystemParameters.WorkArea.Height-24,
-            Background=(System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString("#FFF4FC")!,
+        window=new Window{Title="豆龙 · 好友串门",Width=334,MinHeight=155,SizeToContent=SizeToContent.Height,ResizeMode=ResizeMode.NoResize,
+            MaxHeight=SystemParameters.WorkArea.Height-24,WindowStyle=WindowStyle.None,AllowsTransparency=true,
+            Background=System.Windows.Media.Brushes.Transparent,ShowInTaskbar=false,UseLayoutRounding=true,
             WindowStartupLocation=WindowStartupLocation.CenterScreen};
-        var panel=new StackPanel{Margin=new Thickness(17)};
-        var title=new TextBlock{Text="好友串门",FontSize=23,Foreground=Ink,FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,0,0,8)};
-        panel.Children.Add(title);
+        var frame=new Border{CornerRadius=new CornerRadius(20),BorderBrush=Color("#C39BD9"),BorderThickness=new Thickness(1),
+            Background=new System.Windows.Media.LinearGradientBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#FFF4FB"),
+            (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#F3E9FF"),55)};
+        var shell=new DockPanel{LastChildFill=true};
+        var bar=new DockPanel{LastChildFill=true,Margin=new Thickness(14,10,12,0)};
+        var close=Add(bar,"×",window.Close);DockPanel.SetDock(close,Dock.Right);
+        close.Width=30;close.MinHeight=29;close.Padding=new Thickness(3,0,3,2);close.Margin=new Thickness(4,0,0,1);close.FontSize=19;
+        System.Windows.Automation.AutomationProperties.SetName(close,"关闭好友串门");
+        close.ToolTip="关闭好友串门";
+        var grip=new Border{Background=System.Windows.Media.Brushes.Transparent,Padding=new Thickness(1,2,0,4),Cursor=System.Windows.Input.Cursors.SizeAll};
+        var title=new TextBlock{Text="好友串门",FontSize=21,Foreground=Ink,FontWeight=FontWeights.SemiBold};
+        grip.Child=title;bar.Children.Add(grip);
+        grip.MouseLeftButtonDown+=(_,e)=>{if(e.ButtonState==System.Windows.Input.MouseButtonState.Pressed){try{window.DragMove();}catch(InvalidOperationException){}e.Handled=true;}};
+        DockPanel.SetDock(bar,Dock.Top);shell.Children.Add(bar);
+        var panel=new StackPanel{Margin=new Thickness(15,5,15,13)};
         panel.Children.Add(home);panel.Children.Add(guest);panel.Children.Add(room);
+        var scroll=new ScrollViewer{Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Hidden,
+            HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,Focusable=false,Padding=new Thickness(0)};
+        shell.Children.Add(scroll);frame.Child=shell;window.Content=frame;
         Label(home,"请朋友来桌面玩，或去朋友家坐坐。");
         var choices=Row(home);
         create=Add(choices,"开房",()=>_=Open(true),true);
         enterJoin=Add(choices,"加入好友",()=>{joining=true;status.Text="";Refresh();inviteBox.Focus();});
-        var network=new StackPanel{Margin=new Thickness(3,6,3,2)};
-        advanced.Content=network;home.Children.Add(advanced);
-        Label(network,"房主地址");network.Children.Add(advertised);
+        settings=Add(home,"异地连接设置  +",()=>{
+            bool open=advanced.Visibility!=Visibility.Visible;advanced.Visibility=Shown(open);
+            settings.Content=open?"异地连接设置  −":"异地连接设置  +";
+        });
+        settings.HorizontalAlignment=HorizontalAlignment.Left;
+        settings.Margin=new Thickness(0,8,0,0);
+        home.Children.Add(advanced);
+        Label(advanced,"房主地址");StyleField(advertised);advanced.Children.Add(advertised);
         LoadAddresses();
-        Add(network,"重新检测本机地址",LoadAddresses);
-        Label(network,"TCP 端口");network.Children.Add(port);
-        Label(network,"局域网不用改。异地填外网可访问的地址，并转发同一个端口。");
+        var addressOptions=Row(advanced);
+        Add(addressOptions,"重新检测",LoadAddresses);
+        Add(addressOptions,"换本机地址",CycleAddress);
+        Label(advanced,"端口");StyleField(port);advanced.Children.Add(port);
+        Label(advanced,"局域网不用改。异地填外网可访问的地址，并转发同一个端口。");
 
         Label(guest,"粘贴好友发给你的邀请。");
-        inviteBox.Padding=new Thickness(7);guest.Children.Add(inviteBox);
+        StyleField(inviteBox);guest.Children.Add(inviteBox);
         var guestActions=Row(guest);
         Add(guestActions,"从剪贴板粘贴",()=>{
             if(session is not null)return;
@@ -73,18 +98,17 @@ internal sealed class DirectWindow : IDisposable
         room.Children.Add(roomNote);
         copy=Add(room,"复制邀请",Copy,true);
         room.Children.Add(peersPanel);
-        roster.Margin=new Thickness(0,6,0,0);peersPanel.Children.Add(roster);
-        ask=Add(peersPanel,"去串门",()=>{if(roster.SelectedItem is Seat a)Enqueue(new("request",a.Id));},true);
+        peersPanel.Margin=new Thickness(0,5,0,0);
         room.Children.Add(consent);
         var consentActions=Row(consent);
         accept=Add(consentActions,"同意来访",()=>{if(state?.Visit is {Phase:VisitPhase.Invited} v)Enqueue(new("accept",v.Id));},true);
         decline=Add(consentActions,"先不接待",()=>{if(state?.Visit is {Phase:VisitPhase.Invited} v)Enqueue(new("decline",v.Id));});
         room.Children.Add(movement);
-        var x=new Slider{Minimum=0,Maximum=1000,Value=650,Margin=new Thickness(2,8,2,2),ToolTip="在好友桌面移动"};
-        movement.Children.Add(x);x.ValueChanged+=(_,_)=>{if(state?.Visit?.Phase==VisitPhase.Away)pose=new("pose",++seq,(int)x.Value,"walk");};
         var awayActions=Row(movement);
-        Add(awayActions,"挥爪",()=>{if(state?.Visit?.Phase==VisitPhase.Away)pose=new("pose",++seq,(int)x.Value,"wave");});
-        Add(awayActions,"叫它回家",()=>{if(state?.Visit is {Phase:VisitPhase.Away} v)Enqueue(new("return",v.Id));},true);
+        Add(awayActions,"向左",()=>MoveAtFriend(-100,"walk"));
+        Add(awayActions,"向右",()=>MoveAtFriend(100,"walk"));
+        Add(awayActions,"挥爪",()=>MoveAtFriend(0,"wave"));
+        Add(movement,"叫它回家",()=>{if(state?.Visit is {Phase:VisitPhase.Away} v)Enqueue(new("return",v.Id));},true);
         leave=Add(panel,"离开房间",()=>session?.Cancel());
         status.Foreground=Ink;status.Margin=new Thickness(0,7,0,0);
         status.Visibility=Visibility.Collapsed;
@@ -92,11 +116,33 @@ internal sealed class DirectWindow : IDisposable
         System.ComponentModel.DependencyPropertyDescriptor.FromProperty(TextBlock.TextProperty, typeof(TextBlock)).AddValueChanged(status,StatusChanged);
         desk=new(v=>onAway?.Invoke(v),
             (a,id)=>Enqueue(new(a,id)),area??(()=>SystemParameters.WorkArea),anchor??(()=>SystemParameters.WorkArea.Right-245));
-        window.Content=new ScrollViewer{Content=panel};
-        window.Closed+=(_,_)=>{disposing=true;Dispose();if(onClose is null)app.Shutdown();else onClose();};
+         window.Closed+=(_,_)=>{disposing=true;Dispose();if(onClose is null)app.Shutdown();else onClose();};
         Refresh();
     }
-    private sealed record Seat(int Id){public override string ToString()=>Id==0?"房主":"玩家 "+(Id+1);}
+    private void MoveAtFriend(int delta,string action)
+    {
+        if(state?.Visit?.Phase!=VisitPhase.Away)return;
+        movementX=Math.Clamp(movementX+delta,0,1000);pose=new("pose",++seq,movementX,action);
+    }
+    private static void StyleField(TextBox field)
+    {
+        field.Foreground=Ink;field.CaretBrush=Ink;field.Background=Color("#FFF9FD");
+        field.BorderBrush=Color("#D5B7E5");field.BorderThickness=new Thickness(1);field.MinHeight=32;
+        var template=new ControlTemplate(typeof(TextBox));
+        var plate=new FrameworkElementFactory(typeof(Border),"Field");
+        plate.SetValue(Border.CornerRadiusProperty,new CornerRadius(10));
+        plate.SetValue(Border.BackgroundProperty,new TemplateBindingExtension(Control.BackgroundProperty));
+        plate.SetValue(Border.BorderBrushProperty,new TemplateBindingExtension(Control.BorderBrushProperty));
+        plate.SetValue(Border.BorderThicknessProperty,new Thickness(1));
+        plate.SetValue(Border.PaddingProperty,new Thickness(8,5,8,5));
+        var host=new FrameworkElementFactory(typeof(ScrollViewer),"PART_ContentHost");
+        host.SetValue(ScrollViewer.HorizontalScrollBarVisibilityProperty,ScrollBarVisibility.Hidden);
+        host.SetValue(ScrollViewer.VerticalScrollBarVisibilityProperty,ScrollBarVisibility.Hidden);
+        plate.AppendChild(host);template.VisualTree=plate;
+        var focus=new Trigger{Property=UIElement.IsKeyboardFocusWithinProperty,Value=true};
+        focus.Setters.Add(new Setter(Border.BorderBrushProperty,Color("#A36CB6"),"Field"));template.Triggers.Add(focus);
+        field.Template=template;
+    }
     private static System.Windows.Media.Brush Color(string hex)=>(System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString(hex)!;
     private static StackPanel Row(Panel panel)
     {
@@ -136,10 +182,13 @@ internal sealed class DirectWindow : IDisposable
     internal void Show(){if(disposing)return;if(!window.IsVisible)window.Show();if(window.WindowState==WindowState.Minimized)window.WindowState=WindowState.Normal;window.Activate();}
     private void LoadAddresses()
     {
-        var options=DirectLan.Discover();
-        advertised.ItemsSource=options.Select(x=>x.ToString()).ToArray();
-        advertised.SelectedIndex=options.Length>0?0:-1;
-        if(options.Length==0)advertised.Text="";
+        addresses=DirectLan.Discover();addressIndex=0;
+        advertised.Text=addresses.Length>0?addresses[0].ToString():"";
+    }
+    private void CycleAddress()
+    {
+        if(addresses.Length==0){LoadAddresses();return;}
+        addressIndex=(addressIndex+1)%addresses.Length;advertised.Text=addresses[addressIndex].ToString();
     }
     private void Copy()
     {
@@ -212,11 +261,10 @@ internal sealed class DirectWindow : IDisposable
     }
     private void Refresh()
     {
-        var previous=(roster.SelectedItem as Seat)?.Id;
         int[] peers=state is null?[]:state.Members.Where(a=>a!=state.Actor).ToArray();
-        var seats=peers.Select(a=>new Seat(a)).ToArray();
-        roster.ItemsSource=seats;
-        if(previous is int a&&peers.Contains(a))roster.SelectedIndex=Array.IndexOf(peers,a);else if(peers.Length>0)roster.SelectedIndex=0;
+        peersPanel.Children.Clear();
+        foreach(int a in peers)
+            Add(peersPanel,a==0?"去房主家串门":$"去玩家 {a+1} 家串门",()=>Enqueue(new("request",a)),true);
         var waiting=session is null&&state is null;
         home.Visibility=Shown(waiting&&!joining);
         guest.Visibility=Shown(waiting&&joining);
@@ -226,11 +274,9 @@ internal sealed class DirectWindow : IDisposable
         leave.Content=state is null?"取消":"离开房间";
         var phase=state?.Visit?.Phase;
         peersPanel.Visibility=Shown(phase is null&&peers.Length>0);
-        roster.Visibility=Shown(peers.Length>1);
-        consent.Visibility=Shown(phase==VisitPhase.Invited);
+         consent.Visibility=Shown(phase==VisitPhase.Invited);
         movement.Visibility=Shown(phase==VisitPhase.Away);
-        ask.IsEnabled=peers.Length>0;
-        roomNote.Text=phase switch {
+         roomNote.Text=phase switch {
             VisitPhase.Asking=>"等好友点头呢。",
             VisitPhase.Invited=>"好友的豆龙想来玩。",
             VisitPhase.Away=>"豆龙正在好友的桌面玩。",
@@ -244,9 +290,13 @@ internal sealed class DirectWindow : IDisposable
     {
         using var ui=new DirectWindow(Application.Current,onClose:()=>{});
         if(ui.home.Visibility!=Visibility.Visible||ui.guest.Visibility!=Visibility.Collapsed||
-            ui.room.Visibility!=Visibility.Collapsed||ui.advanced.IsExpanded||ui.leave.Visibility!=Visibility.Collapsed)
+            ui.room.Visibility!=Visibility.Collapsed||ui.advanced.Visibility!=Visibility.Collapsed||ui.leave.Visibility!=Visibility.Collapsed||
+            ui.window.WindowStyle!=WindowStyle.None||!ui.window.AllowsTransparency||ui.window.ShowInTaskbar)
             throw new InvalidOperationException("friend visit landing layout");
         ui.LayoutMeasure();
+        ui.settings.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        if(ui.advanced.Visibility!=Visibility.Visible)throw new InvalidOperationException("friend visit advanced layout");
+        ui.settings.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         ui.enterJoin.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         if(ui.home.Visibility!=Visibility.Collapsed||ui.guest.Visibility!=Visibility.Visible||ui.room.Visibility!=Visibility.Collapsed)
             throw new InvalidOperationException("friend visit join layout");
