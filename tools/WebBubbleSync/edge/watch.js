@@ -4,7 +4,10 @@ function dotRoom(raw){try{const u=new URL(raw);if(u.origin!=='https://chatgpt.co
 
 const sel='div[data-message-id]';
 const id=r=>r.getAttribute('data-message-id');
-const rows=()=>[...document.querySelectorAll(sel)].filter(r=>!r.parentElement?.closest(sel));
+const rows=()=>{
+ const lists=document.querySelectorAll('.conversation-viewport .messages-scroll .message-list');
+ return lists.length===1?[...lists[0].querySelectorAll(sel)].filter(r=>!r.parentElement?.closest(sel)):null;
+};
 function ownership(row){
  const chain=['message-content','message-content-stack','message-content-line','message-bubble-content','message-bubble-wrap','message-row'];
  let n=row, line;
@@ -70,19 +73,14 @@ function readingState(){
  const bounds=el.getBoundingClientRect();
  return bounds.width>0&&bounds.height>0;
 }
-let controller;
-chrome.runtime.onMessage.addListener((m,s,respond)=>{
- if(s.id!==chrome.runtime.id)return;
- if(m?.type==='control-stop'){controller?.stop();respond({status:'stopped'});return;}
- if(m?.type!=='control-start'||typeof m.token!=='string'||!dotRoom(location.href))return;
- if(controller){respond({status:'started'});return;}
-
- const initial=rows(); const anchor=initial.at(-1); if(!anchor||!id(anchor)){respond({status:'empty'});return;}
- const seen=new Set(initial.map(id));const pending=new Map(); const original=location.href;
+let controller, inProbe=false, path='', nextProbe=0, grant;
+function begin(token,original){
+ const initial=rows(); if(!initial)return; const anchor=initial.at(-1); if(anchor&&!id(anchor))return;
+ const seen=new Set(initial.map(id));const pending=new Map();
  let running=true,tick=0,inflight=false, indicatorObserver=null, indicatorResize=null, indicatorFrame=0;
  let signalPending=false, remoteMayBeThinking=false, sentActiveAt=0;
  let observed=readingState(), transitionAt=performance.now();
- const signal=(active)=>chrome.runtime.sendMessage({type:'signal',token:m.token,id:crypto.randomUUID(),created:Date.now(),active}).then(r=>r?.status==='signal-ok').catch(()=>false);
+ const signal=(active)=>chrome.runtime.sendMessage({type:'signal',token,id:crypto.randomUUID(),created:Date.now(),active}).then(r=>r?.status==='signal-ok').catch(()=>false);
  function clearThinking(){
   if(signalPending||!remoteMayBeThinking)return;
   signalPending=true;
@@ -104,7 +102,7 @@ chrome.runtime.onMessage.addListener((m,s,respond)=>{
   if(!running)return;
   if(location.href!==original||!dotRoom(original)){stop();return;}
   observeSignal();if(inflight)return;
-  const current=rows();const last=current.findIndex(r=>id(r)===id(anchor));if(last<0)return;
+  const current=rows();if(!current)return;const last=anchor?current.findIndex(r=>id(r)===id(anchor)):-1;if(anchor&&last<0)return;
   const fresh=new Map();
   const now=Date.now();
   for(const row of current.slice(last+1)){
@@ -124,7 +122,7 @@ chrome.runtime.onMessage.addListener((m,s,respond)=>{
    p.next=now+2500;inflight=true;
    if(p.preview===undefined)p.preview=makePreview(v.images[0]);
    let r;
-   try{r=(await chrome.runtime.sendMessage({type:'notice',token:m.token,id:key,body:v.body,image:p.preview,hasImage:v.images.length>0,attachments:v.attachments,created:p.created}))?.status;}catch{}
+   try{r=(await chrome.runtime.sendMessage({type:'notice',token,id:key,body:v.body,image:p.preview,hasImage:v.images.length>0,attachments:v.attachments,created:p.created}))?.status;}catch{}
    finally{inflight=false;}
    if(!running||location.href!==original)return;
    if(r==='displayed'||r==='duplicate'){
@@ -152,6 +150,34 @@ chrome.runtime.onMessage.addListener((m,s,respond)=>{
   if(typeof ResizeObserver==='function')indicatorResize=new ResizeObserver(()=>{if(running&&location.href===original)observeSignal();});
   update();
  }
- controller={stop};tick=setInterval(scan,220);respond({status:'started'});
+ controller={token,stop};tick=setInterval(scan,220);
+}
+chrome.runtime.onMessage.addListener((m,s)=>{
+ if(s.id===chrome.runtime.id&&m?.type==='control-stop'&&controller?.token===m.token)controller.stop();
 });
+async function detect(){
+ const current=location.href;
+ if(path!==current){
+  const old=grant;grant=undefined;
+  controller?.stop();
+  path=current;nextProbe=0;
+  if(old)chrome.runtime.sendMessage({type:'detach',token:old}).catch(()=>{});
+ }
+ if(!dotRoom(current)||inProbe||Date.now()<nextProbe)return;
+ inProbe=true;
+ try{
+  const r=await chrome.runtime.sendMessage({type:'probe',url:current});
+  if(location.href!==current)return;
+  if(r?.status==='authorized'&&typeof r.token==='string'){
+   grant=r.token;
+   if(controller?.token!==r.token){controller?.stop();begin(r.token,current);}
+   nextProbe=Date.now()+(controller?12000:1000);
+  }else{controller?.stop();nextProbe=Date.now()+4000;}
+ }catch{controller?.stop();nextProbe=Date.now()+4000;}
+ finally{inProbe=false;}
+}
+setInterval(detect,500);
+addEventListener('pageshow',()=>{nextProbe=0;detect();});
+addEventListener('pagehide',()=>{const token=grant;grant=undefined;controller?.stop();if(token)chrome.runtime.sendMessage({type:'detach',token}).catch(()=>{});});
+detect();
 })();

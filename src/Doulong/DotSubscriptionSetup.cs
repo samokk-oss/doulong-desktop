@@ -193,7 +193,7 @@ internal static class DotSubscriptionSetup
         }
         var title = Label("订阅 Dot 消息", 23); title.FontWeight = FontWeights.Bold;
         Label("只把你选中私聊的新回复同步给本机豆龙，不发送聊天消息。");
-        Label("① 在 Edge 安装扩展：开发人员模式 → 加载解压缩的扩展 → 选豆龙扩展文件夹。这个步骤需要你亲自确认。");
+        Label("① 在 Edge 安装扩展：开发人员模式 → 加载解压缩的扩展 → 选豆龙扩展文件夹。这个步骤需要你亲自确认 Edge 的 ChatGPT 网页权限。");
         var actions = new WrapPanel { Margin = new Thickness(0, 0, 0, 7) };
         stack.Children.Add(actions);
         Label("② 粘贴该私聊的网址，以及 Edge 扩展卡片上的 ID。");
@@ -205,8 +205,8 @@ internal static class DotSubscriptionSetup
         stack.Children.Add(extensionId);
         var controls = new WrapPanel { Margin = new Thickness(0, 0, 0, 7) };
         stack.Children.Add(controls);
-        Label("③ 回到那条私聊，点 Edge 工具栏里的豆龙图标 →「开启当前页同步」。找不到图标时打开「扩展」菜单。");
-        var status = Label(CommunityBubble.Binding.Load() is null ? "未配置本机接收端。" : "已有本机配置，请在选中的私聊打开扩展。");
+        Label("③ 在 Edge 打开绑定的 Dot 私聊，就会自动同步新回复，不用按快捷键或点扩展。");
+        var status = Label(CommunityBubble.Binding.Load() is null ? "未配置本机接收端。" : "已有本机配置。打开绑定的私聊即可等待新回复。");
         System.Windows.Automation.AutomationProperties.SetLiveSetting(status, System.Windows.Automation.AutomationLiveSetting.Polite);
 
         void ActionButton(Panel area, string text, Action click, string? automation = null)
@@ -236,7 +236,7 @@ internal static class DotSubscriptionSetup
         ActionButton(controls, "配置本机接收", () =>
         {
             Save(address.Text, extensionId.Text);
-            status.Text = "本机接收已配置。回到那条私聊打开扩展，收到一条新回复后才算连通。";
+            status.Text = "本机接收已配置。打开绑定的私聊即可，收到一条新回复后才算连通。";
         }, "RegisterDotReceiver");
         ActionButton(controls, "解除本机配置", () =>
         {

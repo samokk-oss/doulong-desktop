@@ -18,6 +18,12 @@ internal static class Program
         try
         {
             var notice = await Wire.ReadAsync<Notice>(input, token);
+            if (notice is { Id: "probe", Role: "extension", Body: "", Created: 0, Completed: false,
+                StatusSignal: "binding-check", ImagePng: null, HasImage: false, Attachments: null })
+            {
+                await Wire.WriteAsync(output, new Reply(notice.Room == binding.Room ? "binding-match" : "rejected"), token);
+                return;
+            }
             if (!Wire.Valid(notice, binding))
             {
                 await Wire.WriteAsync(output, new Reply("rejected"), token);
