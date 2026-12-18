@@ -12,6 +12,9 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\tools\WebBubbleSync\Shared\Wire.cs" Link="CommunityBubble\Wire.cs" />
+    <Compile Include="..\tools\FriendVisit\WindowsPreview\DirectNetwork.cs;..\tools\FriendVisit\WindowsPreview\DirectWindow.cs;..\tools\FriendVisit\WindowsPreview\DeskVisitView.cs;..\tools\FriendVisit\WindowsPreview\DirectTest.cs" />
+    <Resource Include="Art\ui\Doulong-Farm-Wood-Sign.png" Link="Art/WoodSign.png" />
+    <Resource Include="Art\idle\doulong_001_900.png" Link="Art/Visitor.png" />
     <ProjectReference Include="..\modules\Motion\Motion.csproj" />
     <ProjectReference Include="..\modules\Doulong03Visual\Doulong03Visual.csproj" />
     <ProjectReference Include="..\modules\GameEconomy\GameEconomy.csproj" />

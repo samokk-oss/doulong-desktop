@@ -29,7 +29,7 @@ $files=@(Get-ChildItem -LiteralPath $app -Recurse -File)
 if($files.Count -lt 100 -or (Get-ChildItem -LiteralPath $app -Recurse -Force -Attributes ReparsePoint | Select-Object -First 1)){throw 'Unexpected package directory'}
 $bad=@($files | Where-Object {$_.FullName -match '(?i)(^|[\\/])(ChatPair|DoulongDesktopCommunity|one-shot-edge|PrivateBridge|\.git)([\\/]|$)' -or $_.Name -match '(?i)^(binding\.json|edge-host\.json|room\.json|farm\.v1\.json|memo.*\.json|browserhost\.config|Doulong\.LocalBubble\.dll)$'})
 if($bad.Count){throw 'Potential private data or private relay excluded from distribution.'}
-foreach($check in '--check-dot-subscription-setup','--check-chatgpt-banners','--check-community-integration','--check-added-travel','--check-work-shift','--check-notebook-store'){
+foreach($check in '--check-dot-subscription-setup','--check-chatgpt-banners','--check-community-integration','--check-added-travel','--check-work-shift','--check-notebook-store','--check-friend-visit'){
  $test=Start-Process -FilePath (Join-Path $app 'Doulong.exe') -ArgumentList $check -WindowStyle Hidden -Wait -PassThru -WorkingDirectory $app
  "$check : $($test.ExitCode)"
  if($test.ExitCode){exit $test.ExitCode}

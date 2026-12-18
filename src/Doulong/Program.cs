@@ -10,6 +10,16 @@ internal static class Program
 	public static void Main(string[] args)
 	{
 		if (args is ["--chatgpt-banner-lease", var pid, var ticks]) { Environment.ExitCode = ChatGptBanners.Guard(pid, ticks); return; }
+		if (args is ["--check-friend-visit"])
+		{
+			var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
+			app.Dispatcher.InvokeAsync(async()=>{
+				try{int result=PetWindow.CheckFriendVisitPanel();if(result==0)await FriendVisit.DirectTest.Run();app.Shutdown(result);}
+				catch(Exception e){File.WriteAllText(Path.Combine(AppContext.BaseDirectory,"friend-visit-check.txt"),e.ToString());app.Shutdown(74);}
+			});
+			Environment.ExitCode=app.Run();
+			return;
+		}
 		if (args is ["--check-chatgpt-banners"]) { Environment.ExitCode = ChatGptBanners.Check(); return; }
 		if (args is ["--check-community-integration"]) { Environment.ExitCode = PetWindow.CheckCommunityIntegration(); return; }
 		if (args is ["--check-dot-subscription-setup"]) { Environment.ExitCode = DotSubscriptionSetup.CheckUi(); return; }

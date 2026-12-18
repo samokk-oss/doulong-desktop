@@ -1,3 +1,8 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Net;
 using System.Net.Security;
 using System.Windows;
@@ -23,9 +28,14 @@ internal sealed class DirectWindow : IDisposable
     private DirectCommand? pose;
     private DirectState? state;
     private int seq;
-    internal DirectWindow(Application app)
+    private readonly Func<bool>? canVisit;
+    private bool disposing;
+    internal DirectWindow(Application app,Action<bool>? onAway=null,Func<Rect>? area=null,Func<double>? anchor=null,Func<bool>? canVisit=null,Action? onClose=null)
     {
-        window=new Window{Title="豆龙 · 房主直连串门内测",Width=420,Height=650,WindowStartupLocation=WindowStartupLocation.CenterScreen};
+        this.canVisit=canVisit;
+        window=new Window{Title="豆龙 · 好友串门",Width=420,Height=650,MaxHeight=SystemParameters.WorkArea.Height-20,
+            Background=(System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString("#FFF4FC")!,
+            WindowStartupLocation=WindowStartupLocation.CenterScreen};
         var panel=new StackPanel{Margin=new Thickness(16)};
         panel.Children.Add(new TextBlock{Text="不需要托管服务。房主负责开房，好友粘贴完整邀请。",TextWrapping=TextWrapping.Wrap});
         panel.Children.Add(new TextBlock{Text="房主地址（自动选本机 IPv4，异地可手改）"});panel.Children.Add(advertised);
@@ -52,15 +62,18 @@ internal sealed class DirectWindow : IDisposable
         panel.Children.Add(x);x.ValueChanged+=(_,_)=>{if(state?.Visit?.Phase==VisitPhase.Away)pose=new("pose",++seq,(int)x.Value,"walk");};
         Add(panel,"挥爪",()=>{if(state?.Visit?.Phase==VisitPhase.Away)pose=new("pose",++seq,(int)x.Value,"wave");});
         leave=Add(panel,"退出房间",()=>session?.Cancel());
-        desk=new(v=>pet.Visibility=v?Visibility.Collapsed:Visibility.Visible,(a,id)=>Enqueue(new(a,id)),()=>SystemParameters.WorkArea,()=>SystemParameters.WorkArea.Right-245);
-        window.Content=new ScrollViewer{Content=panel};window.Closed+=(_,_)=>{Dispose();app.Shutdown();};Refresh();
+        desk=new(v=>{pet.Visibility=v?Visibility.Collapsed:Visibility.Visible;onAway?.Invoke(v);},
+            (a,id)=>Enqueue(new(a,id)),area??(()=>SystemParameters.WorkArea),anchor??(()=>SystemParameters.WorkArea.Right-245));
+        window.Content=new ScrollViewer{Content=panel};
+        window.Closed+=(_,_)=>{disposing=true;Dispose();if(onClose is null)app.Shutdown();else onClose();};
+        Refresh();
     }
     private static Button Add(Panel p,string text,Action click)
     {
         var b=new Button{Content=text,Padding=new Thickness(5),Margin=new Thickness(0,2,0,2)};
         b.Click+=(_,_)=>click();p.Children.Add(b);return b;
     }
-    internal void Show()=>window.Show();
+    internal void Show(){if(disposing)return;if(!window.IsVisible)window.Show();if(window.WindowState==WindowState.Minimized)window.WindowState=WindowState.Normal;window.Activate();}
     private void LoadAddresses()
     {
         var options=DirectLan.Discover();
@@ -76,7 +89,11 @@ internal sealed class DirectWindow : IDisposable
         try{Clipboard.SetText(invitation!.ToString());status.Text="邀请已复制，10 分钟内有效。只发给你信任的好友。";}
         catch(System.Runtime.InteropServices.ExternalException){status.Text="剪贴板暂不可用，请重试。";}
     }
-    private void Enqueue(DirectCommand c){if(state is not null&&commands.Count<8)commands.Enqueue(c);}
+    private void Enqueue(DirectCommand c)
+    {
+        if((c.Op is "request" or "accept")&&canVisit?.Invoke()==false){status.Text="豆龙正在忙，稍等一会儿再串门。";return;}
+        if(state is not null&&commands.Count<8)commands.Enqueue(c);
+    }
     private async Task Open(bool hosting)
     {
         if(session is not null)return;
@@ -122,7 +139,14 @@ internal sealed class DirectWindow : IDisposable
     }
     private void Apply(DirectState next)
     {
-        var old=state;state=next;desk.Apply(next.Visit);
+        var old=state;state=next;
+        if(next.Visit is {Phase:VisitPhase.Away or VisitPhase.Hosting} active&&canVisit?.Invoke()==false)
+        {
+            commands.Clear();pose=null;
+            commands.Enqueue(new(active.Phase==VisitPhase.Away?"return":"dismiss",active.Id));
+            desk.Apply(null);
+        }
+        else desk.Apply(next.Visit);
         if(next.Visit is {Phase:VisitPhase.Hosting} v&&next.Seq>=0)desk.ApplyPose(v.Peer,next.Seq,next.X,next.Action);
         if(old?.Visit!=next.Visit||old is null||!old.Members.SequenceEqual(next.Members))Refresh();
     }
@@ -137,5 +161,5 @@ internal sealed class DirectWindow : IDisposable
         ask.IsEnabled=state is {Visit:null}&&peers.Length>0;
         accept.IsEnabled=decline.IsEnabled=state?.Visit?.Phase==VisitPhase.Invited;
     }
-    public void Dispose(){closed.Cancel();host?.Dispose();desk.Dispose();}
+    public void Dispose(){closed.Cancel();host?.Dispose();desk.Dispose();if(!disposing){disposing=true;window.Close();}}
 }

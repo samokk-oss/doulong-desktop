@@ -2169,7 +2169,7 @@ internal sealed partial class PetWindow : Window
 			{
 				if (!PondAway && !TravelActive)
 				{
-					return WorkShiftOpen;
+					return WorkShiftOpen || _friendVisitAway;
 				}
 				return true;
 			}
@@ -24184,6 +24184,8 @@ internal sealed partial class PetWindow : Window
 			_gameMap?.Close();
 		};
 		menuItem6.Items.Insert(0, menuItem7);
+		menuItem6.Items.Insert(1, BuildFriendVisitMenu());
+		base.Closed += (_,_) => _friendVisitPanel?.Dispose();
 		Root(menuItem6, "游戏", Tone(248, 236, 197), "M7,5 H15 C17.6,5 19.5,7 20,9.3 L21,15.4 C21.45,18.35 18.6,19.4 16.7,17.5 L14.5,15.1 H7.5 L5.3,17.5 C3.4,19.4 .55,18.35 1,15.4 L2,9.3 C2.5,7 4.4,5 7,5 Z M7,8.7 V12.9 M4.9,10.8 H9.1 M14.4,10.8 H14.5 M17.2,8.9 H17.3");
 		System.Windows.Controls.MenuItem menuItem8 = new System.Windows.Controls.MenuItem();
 		Add(menuItem8, Take("大小…"));
@@ -25643,7 +25645,7 @@ internal sealed partial class PetWindow : Window
 		long tickCount = Environment.TickCount64;
 		UpdateCareClock(tickCount);
 		UpdateSupplyRestock(tickCount);
-		if (IsDailyActivityPlaying || WorkShiftOpen)
+		if (_friendVisitAway || IsDailyActivityPlaying || WorkShiftOpen)
 		{
 			return;
 		}
@@ -28201,6 +28203,7 @@ internal sealed partial class PetWindow : Window
 
 	private string ManualTravelConflict()
 	{
+		if (_friendVisitAway) return "豆龙去好友桌面串门了，等它回来再出发吧。";
 		if (TravelActive)
 		{
 			return "豆龙已经在旅行了，等她回来再出发吧。";
