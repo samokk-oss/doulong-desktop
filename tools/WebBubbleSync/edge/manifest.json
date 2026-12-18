@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "豆龙桌宠 · 网页回复同步",
-  "version": "0.3.6",
+  "version": "0.3.7",
   "description": "仅同步手动选定的 ChatGPT Dot 私聊的新助手回复到本机豆龙。",
   "permissions": [
     "activeTab",
@@ -13,13 +13,7 @@
     "service_worker": "local.js"
   },
   "action": {
-    "default_popup": "panel.html"
-  },
-  "commands": {
-    "_execute_action": {
-      "suggested_key": {
-        "default": "Alt+Shift+9"
-      }
-    }
+    "default_popup": "panel.html",
+    "default_title": "豆龙 · 订阅 Dot 消息"
   }
 }

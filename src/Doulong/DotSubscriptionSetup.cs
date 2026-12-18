@@ -205,7 +205,7 @@ internal static class DotSubscriptionSetup
         stack.Children.Add(extensionId);
         var controls = new WrapPanel { Margin = new Thickness(0, 0, 0, 7) };
         stack.Children.Add(controls);
-        Label("③ 回到那条私聊，打开扩展并点「开启当前页同步」。");
+        Label("③ 回到那条私聊，点 Edge 工具栏里的豆龙图标 →「开启当前页同步」。找不到图标时打开「扩展」菜单。");
         var status = Label(CommunityBubble.Binding.Load() is null ? "未配置本机接收端。" : "已有本机配置，请在选中的私聊打开扩展。");
         System.Windows.Automation.AutomationProperties.SetLiveSetting(status, System.Windows.Automation.AutomationLiveSetting.Polite);
 
