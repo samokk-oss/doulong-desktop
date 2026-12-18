@@ -215,7 +215,7 @@ internal static class DotSubscriptionSetup
         fields[1].Text = fakeId;
         if (hints[^1] != SaveHint) { window.Close(); return 16; }
         Click("RegisterDotReceiver");
-        if (saves != 1 || hints[^1] != OpenHint || !configured) { window.Close(); return 17; }
+        if (saves != 1 || hints[^1] != RefreshAfterBindingHint || !configured) { window.Close(); return 17; }
         Click("OpenDotWeb");
         if (!configured || openedUrls.Count != 2 || openedUrls[0] != openedUrls[1]) { window.Close(); return 25; }
         Click("UnregisterDotReceiver");
@@ -309,11 +309,12 @@ internal static class DotSubscriptionSetup
     private const string InstallStep = "在 Edge 地址栏输入 " + EdgeExtensionsUrl + " 并回车。打开「开发人员模式」，点「加载解压缩的扩展」，选择随游戏附带的豆龙扩展文件夹。权限由你本人确认。";
     private const string WebStep = "在订阅窗口点「打开 Dot 网页版」。在 Edge 登录你自己的 ChatGPT 账号，选择已有的 Dot 私聊，从地址栏复制完整网址，粘贴到「Dot 私聊地址」。不用新建会话。";
     private const string BindStep = "回到 Edge 扩展页，复制豆龙扩展卡片上写着「ID」的一串字符，粘贴到「Edge 扩展 ID」，再点「配置本机接收」。";
-    private const string TestStep = "回到刚才那条 Dot 私聊。如果是刚装扩展，已开的网页先刷新一次。等一条新助手回复出现在桌宠气泡即可；不用按快捷键，也不用点扩展。";
+    private const string TestStep = "每次完成绑定或重新配置后，回到刚才那条 Edge 私聊，刷新这条网页一次，再等一条新的助手回复出现在气泡里。平时打开已绑定的私聊不用再刷新，也不用按快捷键或点扩展。";
     private const string DotWebHint = "在 Edge 登录自己的 ChatGPT 账号，选一个已有的 Dot 私聊。复制地址栏的完整网址，贴进订阅窗口的「Dot 私聊地址」。";
     private const string FieldsHint = "安装好啦？把 Edge 扩展卡片上的 ID 和你已有的 Dot 私聊网址贴到订阅窗口。没登录的话，先在 Edge 登录。";
     private const string SaveHint = "两项都填好了，点一下「配置本机接收」就完成绑定。";
     private const string OpenHint = "如果还没打开绑定的 Dot 私聊，现在去 Edge 打开它。已打开就不用再点，下一条新回复会自动同步。";
+    private const string RefreshAfterBindingHint = "本机配置已保存。回到刚才那条 Edge 私聊，刷新这条网页一次，再用一条新回复确认气泡。之后打开私聊就会自动同步，不用反复刷新。";
     private const string RemoveHint = "本机订阅已解除。若要卸载扩展，在 Edge 扩展页找到豆龙扩展，点「移除」。";
 
     internal static Window Build(Window? owner = null, Action<string?>? bubble = null, SetupActions? workflow = null)
@@ -421,8 +422,8 @@ internal static class DotSubscriptionSetup
         ActionButton(controls, "配置本机接收", () =>
         {
             steps.Save(address.Text, extensionId.Text);
-            status.Text = "本机接收已配置。打开绑定的私聊即可，收到一条新回复后才算连通。";
-            Hint(OpenHint);
+            status.Text = "本机接收已配置。请回到绑定的 Edge 私聊，刷新该网页一次再验证。";
+            Hint(RefreshAfterBindingHint);
         }, "RegisterDotReceiver");
         ActionButton(controls, "解除本机配置", () =>
         {
