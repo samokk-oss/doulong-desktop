@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <OutputType>WinExe</OutputType>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Resource Include="../../../src/Art/ui/Doulong-Farm-Wood-Sign.png" Link="Art/WoodSign.png" />
+    <Resource Include="../../../src/Art/idle/doulong_001_900.png" Link="Art/Visitor.png" />
+  </ItemGroup>
+</Project>
