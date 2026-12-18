@@ -1,0 +1,129 @@
+import {validInvite,parsePose} from './protocol.mjs';
+const delay=ms=>new Promise(r=>setTimeout(r,ms));
+function gather(pc,signal){
+ if(signal.aborted)return Promise.reject(Error('stopped'));
+ if(pc.iceGatheringState==='complete')return Promise.resolve();
+ return new Promise((resolve,reject)=>{
+  const done=(error)=>{clearTimeout(timer);pc.removeEventListener('icegatheringstatechange',check);signal.removeEventListener('abort',stop);error?reject(error):resolve();};
+  const check=()=>{if(pc.iceGatheringState==='complete')done();};
+  const stop=()=>done(Error('stopped'));
+  const timer=setTimeout(()=>done(Error('ice-timeout')),12000);
+  signal.addEventListener('abort',stop,{once:true});pc.addEventListener('icegatheringstatechange',check);check();
+ });
+}
+export class VisitRoom extends EventTarget {
+ #controller=new AbortController();#peers=new Map();#room='';#token='';#slot=0;#host=false;#started=false;#ice;
+ get invite(){return this.#room;}
+ get connected(){return [...this.#peers.values()].filter(p=>p.channel?.readyState==='open').length;}
+ #emit(type,detail){this.dispatchEvent(new CustomEvent(type,{detail}));}
+ async #api(path,body){
+  const headers={};if(this.#token)headers.Authorization='Bearer '+this.#token;if(body!==undefined)headers['Content-Type']='application/json';
+  const r=await fetch(path,{method:body===undefined?'GET':'POST',headers,body:body===undefined?undefined:JSON.stringify(body),signal:this.#controller.signal,cache:'no-store'});
+  const data=await r.json();if(!r.ok)throw new Error(data.error??'signal-unavailable');return data;
+ }
+ async #begin(){
+  if(this.#started||this.#controller.signal.aborted)throw Error('session-not-reusable');
+  this.#started=true;const c=await this.#api('/config');if(c.version!==1)throw Error('incompatible-version');this.#ice=c.iceServers;
+ }
+ #new(id){
+  const p={pc:new RTCPeerConnection({iceServers:this.#ice}),channel:null,last:-1,lastTime:-Infinity,open:false};
+  this.#peers.set(id,p);
+  p.pc.onconnectionstatechange=()=>{
+   const state=p.pc.connectionState;
+   if(state==='failed'||state==='closed')this.#drop(id);
+   if(state==='disconnected')setTimeout(()=>{if(p.pc.connectionState==='disconnected')this.#drop(id);},6000);
+  };
+  return p;
+ }
+ #wire(id,p,channel){
+  if(p.channel||channel.label!=='doulong-visit-v1'){channel.close();return;}
+  p.channel=channel;
+  channel.onopen=()=>{p.open=true;this.#emit('peer-open',{id});};
+  channel.onclose=()=>this.#drop(id);
+  channel.onmessage=e=>{
+   const m=parsePose(e.data),now=performance.now();
+   if(!m||m.seq<=p.last||now-p.lastTime<30)return;
+   p.last=m.seq;p.lastTime=now;this.#emit('pose',{id,pose:m});
+  };
+ }
+ #drop(id){
+  const p=this.#peers.get(id);if(!p)return;
+  this.#peers.delete(id); p.channel?.close();p.pc.close();
+  if(p.open)this.#emit('peer-close',{id});
+ }
+ async host(){
+  try{
+   await this.#begin();this.#host=true;
+   const {room,token,expires}=await this.#api('/rooms',{});
+   this.#room=room;this.#token=token;
+   void this.#hostPoll(expires);return room;
+  }catch(e){await this.close();throw e;}
+ }
+ async #hostPoll(expires){
+  const attempted=new Set();
+  while(!this.#controller.signal.aborted&&Date.now()<expires){
+   try{
+    const data=await this.#api('/rooms/'+this.#room+'/peers');
+    const current=new Set(data.peers.map(p=>p.id));
+    for(const id of this.#peers.keys())if(!current.has(id)&&!this.#peers.get(id).open)this.#drop(id);
+    for(const peer of data.peers){
+     if(peer.answered||attempted.has(peer.id))continue;
+     attempted.add(peer.id);void this.#answer(peer);
+    }
+   }catch(e){if(!this.#controller.signal.aborted)this.#emit('signal-error',{reason:e.message});return;}
+   await delay(600);
+  }
+ }
+ async #answer(peer){
+  const p=this.#new(peer.id);
+  const timeout=setTimeout(()=>{if(!p.open)this.#drop(peer.id);},35000);
+  try{
+   p.pc.ondatachannel=e=>this.#wire(peer.id,p,e.channel);
+   await p.pc.setRemoteDescription(peer.offer);
+   await p.pc.setLocalDescription(await p.pc.createAnswer());
+   await gather(p.pc,this.#controller.signal);
+   const {type,sdp}=p.pc.localDescription;
+   await this.#api('/rooms/'+this.#room+'/peers/'+peer.id,{type,sdp});
+  }catch(e){clearTimeout(timeout);this.#drop(peer.id);if(!this.#controller.signal.aborted)this.#emit('signal-error',{reason:e.message});}
+ }
+ async join(invite){
+  try{
+   if(!validInvite(invite))throw Error('invalid-invite');
+   await this.#begin();this.#room=invite;
+   const p=this.#new(0);
+   // The guest is the offerer, so it creates the data channel before gathering.
+   this.#wire(0,p,p.pc.createDataChannel('doulong-visit-v1'));
+   await p.pc.setLocalDescription(await p.pc.createOffer());
+   await gather(p.pc,this.#controller.signal);
+   const {type,sdp}=p.pc.localDescription;
+   const joined=await this.#api('/rooms/'+invite+'/join',{type,sdp});
+   this.#slot=joined.id;this.#token=joined.token;
+   const end=performance.now()+25000;
+   while(!this.#controller.signal.aborted&&performance.now()<end){
+    const {answer}=await this.#api('/rooms/'+invite+'/peers/'+this.#slot);
+    if(answer){await p.pc.setRemoteDescription(answer);if(p.channel.readyState!=='open')await new Promise((resolve,reject)=>{
+     const stop=()=>finish(Error('stopped')), timer=setTimeout(()=>finish(Error('direct-connection-failed')),12000);
+     const opened=()=>finish();function finish(e){clearTimeout(timer);p.channel.removeEventListener('open',opened);signal.removeEventListener('abort',stop);e?reject(e):resolve();}
+     const signal=this.#controller.signal;signal.addEventListener('abort',stop,{once:true});p.channel.addEventListener('open',opened,{once:true});if(signal.aborted)stop();
+    });return;}
+    await delay(600);
+   }
+   throw Error('invite-handshake-timeout');
+  }catch(e){await this.close();throw e;}
+ }
+ sendPose(pose){
+  const m=parsePose(JSON.stringify(pose));if(!m)return 0;const payload=JSON.stringify(m);let count=0;
+  for(const p of this.#peers.values())if(p.channel?.readyState==='open'&&p.channel.bufferedAmount<16384){
+   try{p.channel.send(payload);count++;}catch{}
+  }
+  return count;
+ }
+ async close(){
+  if(this.#controller.signal.aborted)return;
+  const path=this.#room&&this.#token?'/rooms/'+this.#room+'/leave'+(this.#host?'':'/'+this.#slot):null;
+  this.#controller.abort();
+  for(const id of this.#peers.keys())this.#drop(id);
+  if(path)try{await fetch(path,{method:'POST',headers:{Authorization:'Bearer '+this.#token},keepalive:true,signal:AbortSignal.timeout(2000)});}catch{}
+  this.#token='';
+ }
+}

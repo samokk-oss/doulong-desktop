@@ -1,0 +1,48 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {createSignalServer} from './server.mjs';
+import {parsePose,validInvite} from './protocol.mjs';
+
+test('pose admits only allowlisted game state',()=>{
+ const p={v:1,type:'pose',x:220,seq:7,outfit:'wizard',action:'wave'};
+ assert.deepEqual(parsePose(JSON.stringify(p)),p);
+ for(const x of [{...p,coins:5},{...p,chat:'hello'},{...p,x:2000},{...p,seq:-1},{...p,outfit:'other'},{...p,action:'send'}])
+  assert.equal(parsePose(JSON.stringify(x)),null);
+ assert.equal(parsePose('x'.repeat(257)),null);
+});
+test('invite room is private, four seats, independent guests, expiry',async t=>{
+ let n=1700000000000;
+ const s=createSignalServer({clock:()=>n,lifetime:10000});
+ await new Promise(r=>s.listen(0,'127.0.0.1',r));
+ t.after(()=>new Promise(r=>s.close(r)));
+ const base='http://127.0.0.1:'+s.address().port;
+ const req=async(path,body,token,origin=base)=>{
+  const headers={};if(body!==undefined){headers.Origin=origin;headers['Content-Type']='application/json';} if(token)headers.Authorization='Bearer '+token;
+  const r=await fetch(base+path,{method:body===undefined?'GET':'POST',headers,body:body===undefined?undefined:JSON.stringify(body)});
+  return {status:r.status,data:await r.json()};
+ };
+ const offer={type:'offer',sdp:'v=0\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n'};
+ const answer={...offer,type:'answer'};
+ assert.equal((await req('/rooms',{},null,'http://other.invalid')).status,403);
+ const first=await req('/rooms',{});
+ assert.equal(first.status,201);assert.equal(first.data.capacity,4);assert.ok(validInvite(first.data.room));
+ const path='/rooms/'+first.data.room,token=first.data.token;
+ assert.equal((await req(path+'/peers')).status,403);
+ assert.equal((await req(path+'/join',answer)).status,400);
+ const guests=await Promise.all(Array.from({length:4},()=>req(path+'/join',offer)));
+ assert.equal(guests.filter(g=>g.status===201).length,3);
+ assert.equal(guests.filter(g=>g.status===409).length,1);
+ const [g1,g2,g3]=guests.filter(g=>g.status===201).map(g=>g.data);
+ assert.equal((await req(path+'/peers',undefined,g1.token)).status,403);
+ assert.equal((await req(path+'/peers/'+g2.id,undefined,g1.token)).status,403);
+ assert.equal((await req(path+'/peers/'+g1.id,answer,g1.token)).status,404);
+ assert.equal((await req(path+'/peers/'+g1.id,answer,token)).status,200);
+ assert.equal((await req(path+'/peers/'+g1.id,answer,token)).status,409);
+ assert.deepEqual((await req(path+'/peers/'+g1.id,undefined,g1.token)).data.answer,answer);
+ assert.equal((await req(path+'/peers/'+g2.id,undefined,g2.token)).data.answer,null);
+ assert.equal((await req(path+'/leave/'+g1.id,{},g1.token)).status,200);
+ assert.equal((await req(path+'/peers',undefined,token)).data.peers.length,2);
+ assert.ok((await req(path+'/peers',undefined,token)).data.peers.some(x=>x.id===g3.id));
+ assert.equal((await req(path+'/join',offer)).status,201);
+ n+=10001;assert.equal((await req(path+'/peers',undefined,token)).status,404);
+});
