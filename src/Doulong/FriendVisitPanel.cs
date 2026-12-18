@@ -57,8 +57,27 @@ internal sealed partial class PetWindow
             if(!_shopSmoke){SetState("idle",now);_nextRoam=now+10000;QueueBubblePosition();}
         }
     }
+    private static void AppendSettingsTail(MenuItem settings,System.Collections.Generic.IEnumerable<MenuItem> dot,MenuItem? exit)
+    {
+        foreach(var entry in dot)settings.Items.Add(entry);
+        if(exit is null)return;
+        if(settings.Items.Count>0 && settings.Items[settings.Items.Count-1] is not Separator)
+            settings.Items.Add(new Separator());
+        settings.Items.Add(exit);
+    }
     internal static int CheckFriendVisitPanel()
     {
+        var testMenu=new MenuItem();
+        var other=new MenuItem{Header="外观"};
+        testMenu.Items.Add(other);
+        var exit=new MenuItem{Header="退出豆龙"};
+        var dot=DotSubscriptionSetup.SettingsEntries(()=>{},()=>{});
+        AppendSettingsTail(testMenu,dot,exit);
+        if(testMenu.Items.Count!=5||!ReferenceEquals(testMenu.Items[0],other)||
+            testMenu.Items[1] is not MenuItem{Header:"Dot 接入说明"}||
+            testMenu.Items[2] is not MenuItem{Header:"订阅 Dot 消息"}||
+            testMenu.Items[3] is not Separator||!ReferenceEquals(testMenu.Items[4],exit))
+            return 75;
         var pet=new PetWindow(shopSmoke:true);
         if(pet.BuildFriendVisitMenu().Header as string!="好友串门…")return 71;
         pet.SetFriendVisitAway(true);

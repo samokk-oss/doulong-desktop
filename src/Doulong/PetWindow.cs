@@ -22809,44 +22809,6 @@ internal sealed partial class PetWindow : Window
 		}
 	}
 
-	private void AddReplyInboxMenu(System.Windows.Controls.MenuItem root)
-	{
-		System.Windows.Controls.MenuItem menuItem = new System.Windows.Controls.MenuItem
-		{
-			Header = "收件夹…"
-		};
-		menuItem.Click += delegate
-		{
-			OpenReplyInbox();
-		};
-		System.Windows.Controls.MenuItem menuItem2 = new System.Windows.Controls.MenuItem
-		{
-			Header = "收起全部回复"
-		};
-		menuItem2.Click += delegate
-		{
-			ArchiveAllVisibleReplies();
-		};
-		root.Items.Add(menuItem);
-		System.Windows.Controls.MenuItem menuItem3 = new System.Windows.Controls.MenuItem
-		{
-			Header = "恢复回复窗口位置"
-		};
-		menuItem3.Click += delegate
-		{
-			_bubbleDrag.Manual = false;
-			_inboxDrag.Manual = false;
-			QueueBubblePosition();
-			Window replyInbox = _replyInbox;
-			if (replyInbox != null)
-			{
-				PlaceReplyInbox(replyInbox);
-			}
-		};
-		root.Items.Add(menuItem2);
-		root.Items.Add(menuItem3);
-	}
-
 	private bool ArchiveVisibleReply(Border card, bool refresh = true)
 	{
 		int num = _visibleReplies.FindIndex(((Border Card, ReplyInboxEntry Entry) item) => item.Card == card);
@@ -24097,7 +24059,6 @@ internal sealed partial class PetWindow : Window
 		_menu.DataContext = BuildToolbarCareStrip();
 		System.Windows.Controls.MenuItem menuItem = new System.Windows.Controls.MenuItem();
 		Add(menuItem, Take("和豆龙聊天…"));
-		AddReplyInboxMenu(menuItem);
 		Add(menuItem, Take("豆龙手帐"));
 		Root(menuItem, "聊天", Tone(240, 223, byte.MaxValue), "M3,4 H18 Q20,4 20,6 V14 Q20,16 18,16 H10 L5,20 V16 H3 Q1,16 1,14 V6 Q1,4 3,4 M6,10 H6.1 M10.5,10 H10.6 M15,10 H15.1");
 		System.Windows.Controls.MenuItem menuItem2 = new System.Windows.Controls.MenuItem();
@@ -24234,13 +24195,7 @@ internal sealed partial class PetWindow : Window
 		{
 			menuItem14.Items.Add(newItem);
 		}
-		if (menuItem15 != null)
-		{
-			menuItem14.Items.Add(new Separator());
-			menuItem14.Items.Add(menuItem15);
-		}
-		foreach (var entry in DotSubscriptionSetup.SettingsEntries(OpenDotIntegrationHelp, OpenDotSubscriptionGuide))
-			Add(menuItem14, entry);
+		AppendSettingsTail(menuItem14, DotSubscriptionSetup.SettingsEntries(OpenDotIntegrationHelp, OpenDotSubscriptionGuide), menuItem15);
 		Root(menuItem14, "设置", Tone(236, 226, 248), "M9,2 H13 L14,5 L17,4 L19,7 L17,10 V12 L19,15 L17,18 L14,17 L13,20 H9 L8,17 L5,18 L3,15 L5,12 V10 L3,7 L5,4 L8,5 Z M14,11 A3,3 0 1 1 8,11 A3,3 0 0 1 14,11");
 		static void Add(System.Windows.Controls.MenuItem parent, System.Windows.Controls.MenuItem? item)
 		{
