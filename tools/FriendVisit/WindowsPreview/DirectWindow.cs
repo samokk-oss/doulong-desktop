@@ -40,7 +40,7 @@ internal sealed class DirectWindow : IDisposable
     internal DirectWindow(Application app,Action<bool>? onAway=null,Func<Rect>? area=null,Func<double>? anchor=null,Func<bool>? canVisit=null,Action? onClose=null)
     {
         this.canVisit=canVisit;
-        window=new Window{Title="豆龙 · 好友串门",Width=334,MinHeight=155,SizeToContent=SizeToContent.Height,ResizeMode=ResizeMode.NoResize,
+        window=new Window{Title="豆龙 · 好友串门",Width=334,MinHeight=155,Height=170,SizeToContent=SizeToContent.Manual,ResizeMode=ResizeMode.NoResize,
             MaxHeight=SystemParameters.WorkArea.Height-24,WindowStyle=WindowStyle.None,AllowsTransparency=true,
             Background=System.Windows.Media.Brushes.Transparent,ShowInTaskbar=false,UseLayoutRounding=true,
             WindowStartupLocation=WindowStartupLocation.CenterScreen};
@@ -60,9 +60,7 @@ internal sealed class DirectWindow : IDisposable
         DockPanel.SetDock(bar,Dock.Top);shell.Children.Add(bar);
         var panel=new StackPanel{Margin=new Thickness(15,5,15,13)};
         panel.Children.Add(home);panel.Children.Add(guest);panel.Children.Add(room);
-        var scroll=new ScrollViewer{Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Hidden,
-            HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,Focusable=false,Padding=new Thickness(0)};
-        shell.Children.Add(scroll);frame.Child=shell;window.Content=frame;
+        shell.Children.Add(panel);frame.Child=shell;window.Content=frame;
         Label(home,"请朋友来桌面玩，或去朋友家坐坐。");
         var choices=Row(home);
         create=Add(choices,"开房",()=>_=Open(true),true);
@@ -70,6 +68,7 @@ internal sealed class DirectWindow : IDisposable
         settings=Add(home,"异地连接设置  +",()=>{
             bool open=advanced.Visibility!=Visibility.Visible;advanced.Visibility=Shown(open);
             settings.Content=open?"异地连接设置  −":"异地连接设置  +";
+            FitWindow();
         });
         settings.HorizontalAlignment=HorizontalAlignment.Left;
         settings.Margin=new Thickness(0,8,0,0);
@@ -177,7 +176,26 @@ internal sealed class DirectWindow : IDisposable
         b.Click+=(_,_)=>click();p.Children.Add(b);return b;
     }
     private void StatusChanged(object? sender,EventArgs e)=>RefreshStatus();
-    private void RefreshStatus()=>status.Visibility=string.IsNullOrWhiteSpace(status.Text)?Visibility.Collapsed:Visibility.Visible;
+    private void RefreshStatus()
+    {
+        status.Visibility=string.IsNullOrWhiteSpace(status.Text)?Visibility.Collapsed:Visibility.Visible;
+        FitWindow();
+    }
+    private void FitWindow()
+    {
+        if(disposing||window is null)return;
+        bool note=!string.IsNullOrWhiteSpace(status.Text);
+        double want;
+        if(state is { } r)
+        {
+            int rows=r.Visit is null?Math.Max(0,r.Members.Length-1):r.Visit.Phase switch{VisitPhase.Away=>2,VisitPhase.Invited=>1,_=>0};
+            want=142+(host is not null?41:0)+rows*39+(note?26:0);
+        }
+        else if(session is not null)want=155;
+        else if(joining)want=211+(note?26:0);
+        else want=(advanced.Visibility==Visibility.Visible?374:170)+(note?26:0);
+        window.Height=Math.Min(window.MaxHeight,want);
+    }
     private static Visibility Shown(bool value)=>value?Visibility.Visible:Visibility.Collapsed;
     internal void Show(){if(disposing)return;if(!window.IsVisible)window.Show();if(window.WindowState==WindowState.Minimized)window.WindowState=WindowState.Normal;window.Activate();}
     private void LoadAddresses()
@@ -294,8 +312,9 @@ internal sealed class DirectWindow : IDisposable
             ui.window.WindowStyle!=WindowStyle.None||!ui.window.AllowsTransparency||ui.window.ShowInTaskbar)
             throw new InvalidOperationException("friend visit landing layout");
         ui.LayoutMeasure();
+        var initialHeight=ui.window.Height;
         ui.settings.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        if(ui.advanced.Visibility!=Visibility.Visible)throw new InvalidOperationException("friend visit advanced layout");
+        if(ui.advanced.Visibility!=Visibility.Visible||ui.window.Height<=initialHeight+60)throw new InvalidOperationException("friend visit advanced layout");
         ui.settings.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         ui.enterJoin.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         if(ui.home.Visibility!=Visibility.Collapsed||ui.guest.Visibility!=Visibility.Visible||ui.room.Visibility!=Visibility.Collapsed)
