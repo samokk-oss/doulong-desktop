@@ -1692,7 +1692,6 @@ internal sealed partial class PetWindow : Window
 
 	private readonly ReplyDragState _bubbleDrag = new ReplyDragState();
 
-	private int _roomThinkingToken;
 
 	private const string SadWalkAtlas = "Doulong-Sad-Walk-Frames.png";
 
@@ -11622,7 +11621,6 @@ internal sealed partial class PetWindow : Window
 		};
 		_menu.Items.Insert(0, menuItem);
 		AddBubbleSync();
-		ConfigureRoomThinking();
 		ConfigureReplyMedia();
 		ConfigureChatter();
 		ConfigureManualScreens();
@@ -23495,55 +23493,6 @@ internal sealed partial class PetWindow : Window
 				}
 			}
 		});
-	}
-
-	private void ConfigureRoomThinking()
-	{
-		DispatcherTimer clock = new DispatcherTimer(DispatcherPriority.Background)
-		{
-			Interval = TimeSpan.FromMilliseconds(500L)
-		};
-		clock.Tick += delegate
-		{
-			Poll();
-		};
-		base.ContentRendered += delegate
-		{
-			clock.Start();
-			Poll();
-		};
-		base.Closed += delegate
-		{
-			clock.Stop();
-			_roomThinkingToken = 0;
-		};
-		void Poll()
-		{
-			int num;
-			if (!ActivityAway && !GameQuietActive)
-			{
-				System.Windows.Controls.MenuItem syncToggle = _syncToggle;
-				if (syncToggle != null && syncToggle.IsChecked)
-				{
-					num = (RoomThoughtMarker.AnyActive(System.IO.Path.Combine(ChatterPath, "RoomThinking"), DateTimeOffset.UtcNow) ? 1 : 0);
-					goto IL_0061;
-				}
-			}
-			num = 0;
-			goto IL_0061;
-			IL_0061:
-			bool flag = (byte)num != 0;
-			if (flag && _roomThinkingToken == 0)
-			{
-				_roomThinkingToken = BeginReplyThinking();
-			}
-			else if (!flag && _roomThinkingToken != 0)
-			{
-				int roomThinkingToken = _roomThinkingToken;
-				_roomThinkingToken = 0;
-				EndReplyThinking(roomThinkingToken);
-			}
-		}
 	}
 
 	internal static int CheckSadActivity()
