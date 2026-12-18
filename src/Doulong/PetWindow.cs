@@ -10793,7 +10793,22 @@ internal sealed partial class PetWindow : Window
 
 	private void AddChatGptBannerSwitch()
 	{
-		
+		_menu.Items.Add(ChatGptBanners.CreateMenu(ChatGptBanners.Supported, ChatGptBanners.Requested,
+			enabled =>
+			{
+				ChatGptBanners.SetRequested(enabled);
+				if (enabled)
+				{
+					try { ChatGptBanners.LaunchForCurrentProcess(); }
+					catch { ChatGptBanners.SetRequested(false); throw; }
+				}
+			}, () => ShowChatBubble("没能更改 ChatGPT 通知横幅，请检查 Windows 通知设置。")));
+		ContentRendered += (_, _) =>
+		{
+			try { ChatGptBanners.LaunchForCurrentProcess(); }
+			catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or InvalidOperationException
+				or System.Security.SecurityException or System.ComponentModel.Win32Exception) { }
+		};
 	}
 
 	private static void CleanManualScreens()
@@ -24210,7 +24225,7 @@ internal sealed partial class PetWindow : Window
 		ConfigureGameFocus(menuItem14);
 		OnGameFocusTransition = ApplyGameQuiet;
 		Add(menuItem14, Take("同步对话到气泡"));
-		Add(menuItem14, Take("运行时隐藏 ChatGPT 横幅"));
+		Add(menuItem14, Take(ChatGptBanners.MenuTitle));
 		System.Windows.Controls.MenuItem menuItem15 = Take("退出豆龙");
 		array = originals.ToArray();
 		foreach (System.Windows.Controls.MenuItem newItem in array)
@@ -25200,6 +25215,7 @@ internal sealed partial class PetWindow : Window
 		};
 		_menu.Items.Add(menuItem);
 		AddChatMenu();
+		AddChatGptBannerSwitch();
 		AddPetPlay(grid);
 		ConfigureYarnFurniture();
 		ConfigureNotebook();

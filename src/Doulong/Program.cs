@@ -9,6 +9,8 @@ internal static class Program
 	[STAThread]
 	public static void Main(string[] args)
 	{
+		if (args is ["--chatgpt-banner-lease", var pid, var ticks]) { Environment.ExitCode = ChatGptBanners.Guard(pid, ticks); return; }
+		if (args is ["--check-chatgpt-banners"]) { Environment.ExitCode = ChatGptBanners.Check(); return; }
 		if (args is ["--check-community-integration"]) { Environment.ExitCode = PetWindow.CheckCommunityIntegration(); return; }
 		if (args is ["--check-dot-subscription-setup"]) { Environment.ExitCode = DotSubscriptionSetup.CheckUi(); return; }
 		if (args is ["--check-desktop-memos"])
