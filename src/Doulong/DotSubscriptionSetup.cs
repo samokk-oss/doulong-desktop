@@ -19,6 +19,7 @@ internal static class DotSubscriptionSetup
     private const string RegistryPath = @"Software\Microsoft\Edge\NativeMessagingHosts\" + HostName;
     private static string Bundle => Path.Combine(AppContext.BaseDirectory, "DotSubscription");
     private const string EdgeExtensionsUrl = "edge://extensions/";
+    private const string DotWebEntry = "https://chatgpt.com/auth/login?next=%2Fdots";
     private static readonly string[] ExtensionFiles = ["manifest.json", "watch.js", "local.js", "panel.html", "panel.js"];
     private static string Extension => ExtensionFolderFor(AppContext.BaseDirectory);
     internal static string ExtensionFolderFor(string installDirectory) => Path.Combine(installDirectory, "DotSubscription", "edge");
@@ -147,6 +148,22 @@ internal static class DotSubscriptionSetup
         using var shell = Process.Start(link);
     }
 
+    private static void OpenDotWeb(string address)
+    {
+        if (!string.Equals(address, DotWebEntry, StringComparison.Ordinal))
+            throw new InvalidOperationException("只能打开官方 Dot 网页入口。");
+        string relative = Path.Combine("Microsoft", "Edge", "Application", "msedge.exe");
+        string? edge = new[] { Environment.SpecialFolder.ProgramFilesX86, Environment.SpecialFolder.ProgramFiles,
+            Environment.SpecialFolder.LocalApplicationData }.Select(Environment.GetFolderPath)
+            .Where(p => !string.IsNullOrWhiteSpace(p)).Select(p => Path.Combine(p, relative))
+            .FirstOrDefault(File.Exists);
+        if (edge is null) throw new InvalidOperationException("没找到 Microsoft Edge。请安装 Edge 后再打开 Dot 网页版。");
+        var start = new ProcessStartInfo(edge) { UseShellExecute = false };
+        start.ArgumentList.Add(DotWebEntry);
+        using var browser = Process.Start(start);
+        if (browser is null) throw new InvalidOperationException("没能启动 Edge。请在 Edge 打开 chatgpt.com，选择自己的 Dot。");
+    }
+
     internal static int CheckUi()
     {
         const string room = "demo-dot-room";
@@ -162,6 +179,7 @@ internal static class DotSubscriptionSetup
         if (ExtensionFolderFor(fakeInstall) != Path.Combine(fakeInstall, "DotSubscription", "edge")) return 21;
         int folder = 0, copy = 0, saves = 0, removals = 0;
         bool configured = false;
+        var openedUrls = new System.Collections.Generic.List<string>();
         var hints = new System.Collections.Generic.List<string?>();
         string fakeId = new('a', 32);
         string fakeAddress = "https://chatgpt.com/dots/" + room;
@@ -170,7 +188,7 @@ internal static class DotSubscriptionSetup
             if (url != fakeAddress || id != fakeId) throw new InvalidOperationException("invalid fixture");
             saves++;
             configured = true;
-        }, () => { removals++; configured = false; }, () => configured);
+        }, () => { removals++; configured = false; }, () => configured, openedUrls.Add);
         var window = Build(bubble: hints.Add, workflow: mock);
         window.ShowActivated = false;
         window.Show();
@@ -180,11 +198,14 @@ internal static class DotSubscriptionSetup
         var buttons = items.OfType<Panel>().SelectMany(x => x.Children.OfType<Button>())
             .ToDictionary(System.Windows.Automation.AutomationProperties.GetAutomationId);
         var fields = items.OfType<TextBox>().ToArray();
-        bool correct = new[] { "OpenBundledDotExtension", "CopyDotExtensionPath", "RegisterDotReceiver", "UnregisterDotReceiver" }
+        bool correct = new[] { "OpenBundledDotExtension", "CopyDotExtensionPath", "OpenDotWeb", "RegisterDotReceiver", "UnregisterDotReceiver" }
             .All(buttons.ContainsKey) && !buttons.ContainsKey("OpenDotEdgeAddons") && !buttons.ContainsKey("CopyDotEdgeAddress")
-            && items.OfType<TextBlock>().Any(x => x.Text.Contains(EdgeExtensionsUrl)) && fields.Length == 2;
+            && new[] { "① " + InstallStep, "② " + WebStep, "③ " + BindStep, "④ " + TestStep }.All(step => items.OfType<TextBlock>().Any(x => x.Text == step)) && fields.Length == 2;
         if (!correct || hints.LastOrDefault() != InstallHint || !InstallHint.Contains(EdgeExtensionsUrl)) { window.Close(); return 12; }
         void Click(string id) => buttons[id].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Click("OpenDotWeb");
+        if (configured || openedUrls.Count != 1 || openedUrls[0] != "https://chatgpt.com/auth/login?next=%2Fdots"
+            || hints[^1] != DotWebHint) { window.Close(); return 24; }
         Click("OpenBundledDotExtension"); Click("CopyDotExtensionPath");
         if (folder != 1 || copy != 1 || !hints[^1]!.Contains("选择文件夹")) { window.Close(); return 13; }
         Click("RegisterDotReceiver");
@@ -195,6 +216,8 @@ internal static class DotSubscriptionSetup
         if (hints[^1] != SaveHint) { window.Close(); return 16; }
         Click("RegisterDotReceiver");
         if (saves != 1 || hints[^1] != OpenHint || !configured) { window.Close(); return 17; }
+        Click("OpenDotWeb");
+        if (!configured || openedUrls.Count != 2 || openedUrls[0] != openedUrls[1]) { window.Close(); return 25; }
         Click("UnregisterDotReceiver");
         if (removals != 1 || hints[^1] != RemoveHint || configured) { window.Close(); return 18; }
         bool rendered = PetWindow.CheckDotSubscriptionHintBubble();
@@ -219,8 +242,10 @@ internal static class DotSubscriptionSetup
 
     private static readonly (string Heading, string Body)[] GuideSections =
     [
-        ("网页回复同步", "在 Edge 登录自己的账号，打开已有的 Dot 私聊。豆龙右键菜单选「设置 → 订阅 Dot 消息」。在 Edge 地址栏输入 edge://extensions/ 并回车，再按气泡提示首次加载随包扩展，授权由你本人确认。"),
-        ("只绑定一次", "复制这条私聊的网址和 Edge 扩展卡片上的 ID，粘贴到订阅窗口，再点「配置本机接收」。打开或刷新绑定的私聊，等一条新回复测试。之后不用按快捷键，也不用点「开启当前页同步」。"),
+        ("① 在 Edge 加载扩展", InstallStep),
+        ("② 打开 Dot 网页版并复制网址", WebStep),
+        ("③ 复制扩展 ID，配置一次", BindStep),
+        ("④ 回到私聊，确认自动同步", TestStep),
         ("同步什么", "只把这条私聊的新助手回复、可读的图片预览和附件入口同步到本机。不转发你发的话，也不补发历史。如果旅行故事或自拍已发在该私聊，它就和普通回复一样同步。"),
         ("原有 Dot 联动", "ChatGPT 的「电脑和应用」授权不等于豆龙已接通。豆龙输入框直发、旅行任务、手帐提醒、主动搭话、农场和鱼塘行动回执不由网页扩展开通。已配置的旧联动照旧，各项开关独立；截图仍需单独授权。"),
         ("安全与关闭", "查看这份说明不会启动配对、授予权限或改动绑定。不需要密码、Cookie、会话令牌或 API Key。要停止网页同步，可在扩展菜单暂停，或在「订阅 Dot 消息」里解除本机配置。")
@@ -272,15 +297,20 @@ internal static class DotSubscriptionSetup
     }
 
     internal sealed record SetupActions(Action OpenFolder, Action CopyPath, Action<string, string> Save,
-        Action Disconnect, Func<bool> IsConfigured);
+        Action Disconnect, Func<bool> IsConfigured, Action<string> OpenWeb);
 
     private static readonly SetupActions LiveActions = new(OpenFolder, () =>
     {
         VerifyPackagedExtension();
         Clipboard.SetText(Extension);
-    }, Save, Disconnect, () => CommunityBubble.Binding.Load() is not null);
+    }, Save, Disconnect, () => CommunityBubble.Binding.Load() is not null, OpenDotWeb);
 
     private const string InstallHint = "请在 Edge 地址栏输入 " + EdgeExtensionsUrl + " 后回车。打开「开发人员模式」，点「加载解压缩的扩展」，选豆龙的扩展文件夹；如果提示授权，请亲自确认。";
+    private const string InstallStep = "在 Edge 地址栏输入 " + EdgeExtensionsUrl + " 并回车。打开「开发人员模式」，点「加载解压缩的扩展」，选择随游戏附带的豆龙扩展文件夹。权限由你本人确认。";
+    private const string WebStep = "在订阅窗口点「打开 Dot 网页版」。在 Edge 登录你自己的 ChatGPT 账号，选择已有的 Dot 私聊，从地址栏复制完整网址，粘贴到「Dot 私聊地址」。不用新建会话。";
+    private const string BindStep = "回到 Edge 扩展页，复制豆龙扩展卡片上写着「ID」的一串字符，粘贴到「Edge 扩展 ID」，再点「配置本机接收」。";
+    private const string TestStep = "回到刚才那条 Dot 私聊。如果是刚装扩展，已开的网页先刷新一次。等一条新助手回复出现在桌宠气泡即可；不用按快捷键，也不用点扩展。";
+    private const string DotWebHint = "在 Edge 登录自己的 ChatGPT 账号，选一个已有的 Dot 私聊。复制地址栏的完整网址，贴进订阅窗口的「Dot 私聊地址」。";
     private const string FieldsHint = "安装好啦？把 Edge 扩展卡片上的 ID 和你已有的 Dot 私聊网址贴到订阅窗口。没登录的话，先在 Edge 登录。";
     private const string SaveHint = "两项都填好了，点一下「配置本机接收」就完成绑定。";
     private const string OpenHint = "如果还没打开绑定的 Dot 私聊，现在去 Edge 打开它。已打开就不用再点，下一条新回复会自动同步。";
@@ -311,19 +341,22 @@ internal static class DotSubscriptionSetup
         }
         var title = Label("订阅 Dot 消息", 23); title.FontWeight = FontWeights.Bold;
         Label("只把你选中私聊的新回复同步给本机豆龙，不发送聊天消息。");
-        Label("① 在 Edge 地址栏输入 " + EdgeExtensionsUrl + " 并回车。打开「开发人员模式」，点击「加载解压缩的扩展」，选豆龙扩展文件夹。由你本人确认网页权限。");
+        Label("① " + InstallStep);
         var actions = new WrapPanel { Margin = new Thickness(0, 0, 0, 7) };
         stack.Children.Add(actions);
-        Label("② 粘贴该私聊的网址，以及 Edge 扩展卡片上的 ID。");
+        Label("② " + WebStep);
+        var webActions = new WrapPanel { Margin = new Thickness(0, 0, 0, 7) };
+        stack.Children.Add(webActions);
         var address = new TextBox { MinHeight = 27, Margin = new Thickness(0, 0, 0, 8), MaxLength = 500 };
         System.Windows.Automation.AutomationProperties.SetName(address, "Dot 私聊地址");
         stack.Children.Add(address);
+        Label("③ " + BindStep);
         var extensionId = new TextBox { MinHeight = 27, Margin = new Thickness(0, 0, 0, 8), MaxLength = 48 };
         System.Windows.Automation.AutomationProperties.SetName(extensionId, "Edge 扩展 ID");
         stack.Children.Add(extensionId);
         var controls = new WrapPanel { Margin = new Thickness(0, 0, 0, 7) };
         stack.Children.Add(controls);
-        Label("③ 在 Edge 打开绑定的 Dot 私聊，就会自动同步新回复，不用按快捷键或点扩展。");
+        Label("④ " + TestStep);
         var status = Label(!steps.IsConfigured() ? "未配置本机接收端。" : "已有本机配置。打开绑定的私聊即可等待新回复。");
         System.Windows.Automation.AutomationProperties.SetLiveSetting(status, System.Windows.Automation.AutomationLiveSetting.Polite);
 
@@ -379,6 +412,12 @@ internal static class DotSubscriptionSetup
             status.Text = "已复制扩展目录。";
             Hint("位置复制好啦。在 Edge 点「加载解压缩的扩展」，把它粘贴到文件夹选择器的地址栏，再点「选择文件夹」。");
         }, "CopyDotExtensionPath");
+        ActionButton(webActions, "打开 Dot 网页版", () =>
+        {
+            steps.OpenWeb(DotWebEntry);
+            status.Text = "已请求在 Edge 打开 Dot 网页版。";
+            Hint(DotWebHint);
+        }, "OpenDotWeb");
         ActionButton(controls, "配置本机接收", () =>
         {
             steps.Save(address.Text, extensionId.Text);
