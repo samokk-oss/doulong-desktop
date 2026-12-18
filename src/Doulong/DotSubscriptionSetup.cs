@@ -18,7 +18,10 @@ internal static class DotSubscriptionSetup
     private const string HostName = "com.doulong.community_bubble";
     private const string RegistryPath = @"Software\Microsoft\Edge\NativeMessagingHosts\" + HostName;
     private static string Bundle => Path.Combine(AppContext.BaseDirectory, "DotSubscription");
-    private static string Extension => Path.Combine(Bundle, "edge");
+    private const string EdgeExtensionsUrl = "edge://extensions/";
+    private static readonly string[] ExtensionFiles = ["manifest.json", "watch.js", "local.js", "panel.html", "panel.js"];
+    private static string Extension => ExtensionFolderFor(AppContext.BaseDirectory);
+    internal static string ExtensionFolderFor(string installDirectory) => Path.Combine(installDirectory, "DotSubscription", "edge");
     private static string Host => Path.Combine(Bundle, "host", "DoulongCommunityBrowserHost.exe");
 
     internal static string? ParseRoom(string value)
@@ -91,10 +94,10 @@ internal static class DotSubscriptionSetup
         string? room = ParseRoom(url);
         if (room is null) throw new InvalidOperationException("请粘贴 Edge 地址栏里这条 Dot 私聊的完整地址。");
         if (!ValidExtensionId(id)) throw new InvalidOperationException("请输入 Edge 扩展卡片上 32 位的扩展 ID。");
-        if (!File.Exists(Host) || !File.Exists(Path.Combine(Extension, "manifest.json")))
+        if (!File.Exists(Host))
             throw new InvalidOperationException("这份游戏缺少随包的扩展或本机接收程序，请保留完整发布目录。");
         RequireNotLinked(Bundle, directory: true);
-        RequireNotLinked(Extension, directory: true);
+        VerifyPackagedExtension();
         RequireNotLinked(Path.Combine(Bundle, "host"), directory: true);
         RequireNotLinked(Host, directory: false);
         var dir = VerifyRegistrationLocation();
@@ -132,15 +135,35 @@ internal static class DotSubscriptionSetup
             .Where(p => !string.IsNullOrWhiteSpace(p)).Select(p => Path.Combine(p, relative))
             .FirstOrDefault(File.Exists);
         if (edge is null) throw new InvalidOperationException("没找到 Microsoft Edge，请先安装 Edge。");
+        using var launched = Process.Start(EdgeExtensionsStartInfo(edge));
+        if (launched is null) throw new InvalidOperationException("没能打开 Edge。请在 Edge 地址栏打开 " + EdgeExtensionsUrl);
+
+    }
+
+    private static ProcessStartInfo EdgeExtensionsStartInfo(string edge)
+    {
         var start = new ProcessStartInfo(edge) { UseShellExecute = false };
-        start.ArgumentList.Add("edge://extensions/");
-        using var shell = Process.Start(start);
+        start.ArgumentList.Add("--new-window");
+        start.ArgumentList.Add(EdgeExtensionsUrl);
+        return start;
+    }
+
+    private static void VerifyPackagedExtension()
+    {
+        RequireNotLinked(Bundle, directory: true);
+        RequireNotLinked(Extension, directory: true);
+        foreach (string name in ExtensionFiles)
+        {
+            string file = Path.Combine(Extension, name);
+            if (!File.Exists(file))
+                throw new InvalidOperationException("这份包缺少豆龙扩展文件。请解压完整发布包，不要只复制 EXE。");
+            RequireNotLinked(file, directory: false);
+        }
     }
 
     private static void OpenFolder()
     {
-        if (!Directory.Exists(Extension) || !File.Exists(Path.Combine(Extension, "manifest.json")))
-            throw new InvalidOperationException("找不到随包的扩展目录。");
+        VerifyPackagedExtension();
         var link = new ProcessStartInfo(Extension) { UseShellExecute = true };
         using var shell = Process.Start(link);
     }
@@ -155,9 +178,12 @@ internal static class DotSubscriptionSetup
             ParseRoom("https://example@chatgpt.com/dots/" + room) != null ||
             ParseRoom("https://chatgpt.com/dots/" + room + "#other") != null ||
             ValidExtensionId(new string('q', 32)) || !ValidExtensionId(new string('a', 32))) return 10;
-        foreach (string file in new[] { Host, Path.Combine(Extension, "manifest.json"), Path.Combine(Extension, "watch.js") })
-            if (!File.Exists(file)) return 11;
-        int edge = 0, folder = 0, copy = 0, saves = 0, removals = 0;
+        if (!File.Exists(Host) || ExtensionFiles.Any(name => !File.Exists(Path.Combine(Extension, name)))) return 11;
+        string fakeInstall = Path.Combine(Path.GetTempPath(), "任意玩家的游戏目录");
+        if (ExtensionFolderFor(fakeInstall) != Path.Combine(fakeInstall, "DotSubscription", "edge") ||
+            !EdgeExtensionsStartInfo("msedge.exe").ArgumentList.SequenceEqual(["--new-window", EdgeExtensionsUrl]))
+            return 21;
+        int edge = 0, folder = 0, copy = 0, saves = 0, removals = 0, copiedUrl = 0;
         bool configured = false;
         var hints = new System.Collections.Generic.List<string?>();
         string fakeId = new('a', 32);
@@ -167,7 +193,7 @@ internal static class DotSubscriptionSetup
             if (url != fakeAddress || id != fakeId) throw new InvalidOperationException("invalid fixture");
             saves++;
             configured = true;
-        }, () => { removals++; configured = false; }, () => configured);
+        }, () => { removals++; configured = false; }, () => configured, () => copiedUrl++);
         var window = Build(bubble: hints.Add, workflow: mock);
         window.ShowActivated = false;
         window.Show();
@@ -177,12 +203,12 @@ internal static class DotSubscriptionSetup
         var buttons = items.OfType<Panel>().SelectMany(x => x.Children.OfType<Button>())
             .ToDictionary(System.Windows.Automation.AutomationProperties.GetAutomationId);
         var fields = items.OfType<TextBox>().ToArray();
-        bool correct = new[] { "OpenDotEdgeAddons", "OpenBundledDotExtension", "CopyDotExtensionPath",
+        bool correct = new[] { "OpenDotEdgeAddons", "CopyDotEdgeAddress", "OpenBundledDotExtension", "CopyDotExtensionPath",
             "RegisterDotReceiver", "UnregisterDotReceiver" }.All(buttons.ContainsKey) && fields.Length == 2;
         if (!correct || hints.LastOrDefault() != InstallHint) { window.Close(); return 12; }
         void Click(string id) => buttons[id].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        Click("OpenDotEdgeAddons"); Click("OpenBundledDotExtension"); Click("CopyDotExtensionPath");
-        if (edge != 1 || folder != 1 || copy != 1 || !hints.Contains(EdgeHint)
+        Click("OpenDotEdgeAddons"); Click("CopyDotEdgeAddress"); Click("OpenBundledDotExtension"); Click("CopyDotExtensionPath");
+        if (edge != 1 || copiedUrl != 1 || folder != 1 || copy != 1 || !hints.Contains(EdgeHint)
             || !hints[^1]!.Contains("选择文件夹")) { window.Close(); return 13; }
         Click("RegisterDotReceiver");
         if (configured || hints[^1] != "invalid fixture") { window.Close(); return 14; }
@@ -200,16 +226,16 @@ internal static class DotSubscriptionSetup
     }
 
     internal sealed record SetupActions(Action OpenEdge, Action OpenFolder, Action CopyPath, Action<string, string> Save,
-        Action Disconnect, Func<bool> IsConfigured);
+        Action Disconnect, Func<bool> IsConfigured, Action CopyEdgeAddress);
 
     private static readonly SetupActions LiveActions = new(OpenEdgeExtensions, OpenFolder, () =>
     {
-        if (!Directory.Exists(Extension)) throw new InvalidOperationException("找不到随包的扩展目录。");
+        VerifyPackagedExtension();
         Clipboard.SetText(Extension);
-    }, Save, Disconnect, () => CommunityBubble.Binding.Load() is not null);
+    }, Save, Disconnect, () => CommunityBubble.Binding.Load() is not null, () => Clipboard.SetText(EdgeExtensionsUrl));
 
     private const string InstallHint = "先点「打开 Edge 扩展页」。要选安装目录时，可以用这里的「复制文件夹位置」。";
-    private const string EdgeHint = "在 Edge 开「开发人员模式」，点「加载解压缩的扩展」，选豆龙扩展文件夹。若 Edge 要求网站授权，请亲自确认。装好后把扩展 ID 和 Dot 私聊网址贴回来。";
+    private const string EdgeHint = "在 Edge 开「开发人员模式」，点「加载解压缩的扩展」，选豆龙扩展文件夹。若没打开对，请点「复制扩展页地址」，粘贴到 Edge 地址栏。装好后把扩展 ID 和 Dot 私聊网址贴回来；网站授权请亲自确认。";
     private const string FieldsHint = "安装好啦？把 Edge 扩展卡片上的 ID 和你已有的 Dot 私聊网址贴到订阅窗口。没登录的话，先在 Edge 登录。";
     private const string SaveHint = "两项都填好了，点一下「配置本机接收」就完成绑定。";
     private const string OpenHint = "如果还没打开绑定的 Dot 私聊，现在去 Edge 打开它。已打开就不用再点，下一条新回复会自动同步。";
@@ -298,6 +324,12 @@ internal static class DotSubscriptionSetup
         }
 
         ActionButton(actions, "打开 Edge 扩展页", () => { steps.OpenEdge(); Hint(EdgeHint); }, "OpenDotEdgeAddons");
+        ActionButton(actions, "复制扩展页地址", () =>
+        {
+            steps.CopyEdgeAddress();
+            status.Text = "已复制 Edge 扩展页地址。";
+            Hint("把复制好的 edge://extensions/ 粘贴到 Edge 的地址栏，按回车。不要粘到网页的搜索框里。");
+        }, "CopyDotEdgeAddress");
         ActionButton(actions, "打开扩展文件夹", () =>
         {
             steps.OpenFolder();
