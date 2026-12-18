@@ -8,7 +8,7 @@ const key=()=>randomBytes(24).toString('base64url');
 const digest=x=>createHash('sha256').update(x).digest();
 const code=()=>Array.from({length:10},()=>alphabet[randomInt(alphabet.length)]).join('');
 const validIce=x=>x===''||/^stuns?:[a-z0-9.-]{1,253}(?::[0-9]{1,5})?$/i.test(x);
-const assets=new Map(['peer.mjs','protocol.mjs','desk-visits.mjs','selftest.html','selftest.mjs'].map(name=>[name,readFileSync(new URL(name,import.meta.url))]));
+const assets=new Map(['peer.mjs','protocol.mjs','desk-visits.mjs','desktop.html','desktop.mjs','selftest.html','selftest.mjs'].map(name=>[name,readFileSync(new URL(name,import.meta.url))]));
 const fail=(status,reason)=>Object.assign(new Error(reason),{status});
 function description(x,type) {
   if (!x || Object.keys(x).length!==2 || x.type!==type || typeof x.sdp!=='string' ||
@@ -40,7 +40,7 @@ export function createSignalServer({clock=Date.now,lifetime=600000,stun='',maxRo
    const method=req.method, path=new URL(req.url,'http://local').pathname;
    if(method==='GET'&&path==='/health')return reply(200,{ok:true,version:3});
    if(method==='GET'&&path==='/config')return reply(200,{version:3,capacity,iceServers:stun?[{urls:stun}]:[]});
-   if(method==='GET'&&['/peer.mjs','/protocol.mjs','/desk-visits.mjs',...(selftest?['/selftest.html','/selftest.mjs']:[])].includes(path)){
+   if(method==='GET'&&['/peer.mjs','/protocol.mjs','/desk-visits.mjs','/desktop.html','/desktop.mjs',...(selftest?['/selftest.html','/selftest.mjs']:[])].includes(path)){
     res.writeHead(200,{'content-type':path.endsWith('.html')?'text/html; charset=utf-8':'text/javascript; charset=utf-8'});return res.end(assets.get(path.slice(1)));
    }
    if(!originAllowed(req,method!=='GET'))throw fail(403,'invalid-origin');

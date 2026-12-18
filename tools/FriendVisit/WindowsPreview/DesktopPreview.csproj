@@ -1,13 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net10.0-windows</TargetFramework>
-    <UseWPF>true</UseWPF>
+    <UseWPF>true</UseWPF><NuGetAudit>false</NuGetAudit><PlatformTarget>x64</PlatformTarget>
     <OutputType>WinExe</OutputType>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
-    <Resource Include="../../../src/Art/ui/Doulong-Farm-Wood-Sign.png" Link="Art/WoodSign.png" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" /><Resource Include="../../../src/Art/ui/Doulong-Farm-Wood-Sign.png" Link="Art/WoodSign.png" />
     <Resource Include="../../../src/Art/idle/doulong_001_900.png" Link="Art/Visitor.png" />
   </ItemGroup>
 </Project>

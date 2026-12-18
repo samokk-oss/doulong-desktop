@@ -9,6 +9,15 @@ internal static class Program
     {
         var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
         if(args.Length==1&&args[0]=="--self-test")return Verify();
+        if(args.Length==2&&int.TryParse(args[1],out int port)&&port is >=1024 and <=65535)
+        {
+            if(args[0]=="--network-self-test"){app.Dispatcher.InvokeAsync(()=>RunNetworkSelfTest(app,port));return app.Run();}
+            if(args[0]=="--connect-port")
+            {
+                using var room=new LoopbackRoom(port,false);
+                room.HostWindow.Closed+=(_,_)=>app.Shutdown();room.HostWindow.Show();return app.Run();
+            }
+        }
         if(args.Length!=1||args[0]!="--preview")return 2;
         var pane=new Window{Title="豆龙 · 桌面串门预览",Width=345,Height=320,WindowStartupLocation=WindowStartupLocation.CenterScreen};
         var content=new StackPanel{Margin=new Thickness(18)};
@@ -32,6 +41,54 @@ internal static class Program
         pane.Content=content;
         pane.Closed+=(_,_)=>{v.Dispose();app.Shutdown();};
         pane.Show();return app.Run();
+    }
+
+
+    private static async Task RunNetworkSelfTest(Application app,int port)
+    {
+        using var home=new LoopbackRoom(port,true);
+        using var friend=new LoopbackRoom(port,true);
+        try
+        {
+            home.HostWindow.Show();friend.HostWindow.Show();
+            await Task.WhenAll(home.Ready,friend.Ready).WaitAsync(TimeSpan.FromSeconds(30));
+            home.Send(new{op="host"});await Wait(()=>home.Invite is not null);
+            friend.Send(new{op="join",invite=home.Invite});
+            await Wait(()=>friend.Actor>0&&home.Roster.Length==2&&friend.Roster.Length==2);
+            home.SendVisit("request",friend.Actor);
+            await Wait(()=>home.Visit?.Phase==VisitPhase.Asking&&friend.Visit?.Phase==VisitPhase.Invited);
+            if(home.Desk.SignVisible||friend.Desk.VisitorVisible)throw new InvalidOperationException("overlay without agreement");
+            friend.SendVisit("accept",friend.Visit!.Id);
+            await Wait(()=>home.Desk.SignVisible&&friend.Desk.VisitorVisible);
+            var before=friend.Desk.VisitorX;
+            home.SendPose(950,"wave");
+            await Wait(()=>friend.Desk.VisitorX!=before);
+            home.Desk.ReturnButton!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await Wait(()=>!home.Desk.SignVisible&&!friend.Desk.VisitorVisible);
+            home.SendVisit("request",friend.Actor);
+            await Wait(()=>friend.Visit?.Phase==VisitPhase.Invited);
+            friend.SendVisit("accept",friend.Visit!.Id);
+            await Wait(()=>home.Desk.SignVisible&&friend.Desk.VisitorVisible);
+            friend.Send(new{op="leave"});
+            await Wait(()=>!home.Desk.SignVisible&&!friend.Desk.VisitorVisible&&home.Roster.Length==1);
+            app.Shutdown(0);
+        }
+        catch(Exception e)
+        {
+            // No chat, invite, endpoint or secret from the room is written.
+            System.IO.File.WriteAllText(System.IO.Path.Combine(AppContext.BaseDirectory,"visit-preview-test-error.txt"),
+                e.GetType().Name + ": " + e.Message);
+            app.Shutdown(41);
+        }
+    }
+    private static async Task Wait(Func<bool> done)
+    {
+        var deadline=Environment.TickCount64+14000;
+        while(!done())
+        {
+            if(Environment.TickCount64>=deadline)throw new TimeoutException("Timed out waiting for native visit state.");
+            await Task.Delay(65);
+        }
     }
 
     private static int Verify()
